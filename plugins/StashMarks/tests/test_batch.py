@@ -110,7 +110,7 @@ class QueueTest(unittest.TestCase):
         self.call("wake")
         self.assertEqual(len(self.jobs),1)
         self.work()
-        self.assertEqual(self.model.call_args_list[1].args[0][0],7000)
+        self.assertEqual(self.model.call_args_list[1].args[0][0],14998)
         self.assertEqual(self.call("overview")["counts"],{"done":1})
 
     def test_new_and_auto(self):

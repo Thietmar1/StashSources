@@ -35,6 +35,7 @@ w.fetch = async (url, opts) => {
   else if (v.args?.mode === "enqueue") {task=v.args;data={runPluginTask:"4"};}
   else if (v.args?.mode === "decision") {decisions.push(v.args);data={runPluginOperation:{ok:true}};}
   else if (v.args?.mode === "catalog") data = {runPluginOperation:{state:{}, root:"12", duration:80000,
+      profiles:{middle:[6000,320,3000,4],high:[2000,512,500,3]},groups:2,
       batch:{phase:"done",request:"batch1",fileId:"4",root:"12",frames:12,
         suggestions:[{tag:"1",start:0,end:7000,score:72},{tag:"2",start:7000,end:11000,score:89}]},
       tags:[{id:"1",name:"Walking"},{id:"2",name:"Running"}], model:"demo", configured:true, fileId:"4"}};
@@ -58,8 +59,10 @@ async function test() {
   const quality = one("dialog:not(.sm-dashboard) .sm-controls select");
   assert.deepEqual([...quality.options].map(o=>o.value),["low","middle","high"]);
   assert.equal(quality.value,"middle");
+  assert.match(d.body.textContent,/14 Stichproben · 2 Tag-Gruppen · 8 Modellanfragen/);
   quality.value = "high";
   button("Erste 30 s").click();
+  assert.match(d.body.textContent,/15 Stichproben · 2 Tag-Gruppen · 10 Modellanfragen/);
   button("Scan starten").click();
   await tick();
   assert.equal(task.end,30000);

@@ -27,7 +27,7 @@ StashMarks analysiert ganze Szenen im Hintergrund oder prüft einzelne Ausschnit
 
 Die Warteschlange ist für die Stash-Instanz gemeinsam. Pro Szene gibt es ein Stapelergebnis und unabhängig davon einen Einzelscan. Nur die Stapelergebnisse erscheinen in der zentralen Übersicht. **Pausieren** im Dialog greift nach der aktuellen Bildgruppe. **Fortsetzen** hebt die Pause auf. StashMarks belegt nur einen Analyseplatz und gibt ihn nach einer Szene oder nach rund fünf Minuten an die Stash-Aufgabenliste zurück. Eine bereits laufende Modellanfrage kann länger dauern. Nach drei aufeinanderfolgenden Fehlern pausiert der Stapel. Prüfe die Meldung in der Ansicht **Fehler**, korrigiere die Ursache und wähle **Fehler wiederholen** und ggf. **Fortsetzen**.
 
-Die geschätzte Restlaufzeit basiert auf der gemessenen Verarbeitungszeit pro Videosekunde für jede verwendete Qualität. Sie erscheint nach abgeschlossenen Beispielen und berücksichtigt weder Wartezeiten anderer Stash-Aufgaben noch Pausen außerhalb des Zeitfensters.
+Die geschätzte Restlaufzeit basiert auf der gemessenen Verarbeitungszeit pro Videosekunde für jede verwendete Qualität. Sie erscheint ab den ersten Fortschrittsdaten und berücksichtigt weder Wartezeiten anderer Stash-Aufgaben noch Pausen außerhalb des Zeitfensters. Sehr frühe Schätzungen und Hochrechnungen bei vielen Bildwechseln können deutlich abweichen. Die laufende Szene zeigt zusätzlich Anzahl und durchschnittliche Dauer der erfolgreichen Modellanfragen.
 
 ### Automatik
 
@@ -64,11 +64,21 @@ Unter `stashmarks/queue.sqlite` im Stash-Konfigurationsordner liegen Szenentitel
 
 Öffne eine Szene und klicke unten links auf **StashMarks**. Kontrolliere die angezeigte Gruppen-ID und die Anzahl der gefundenen Tags. Wähle **Erste 30 s** oder gib einen kurzen Abschnitt in Sekunden an. Wähle die Qualität und klicke auf **Scan starten**. Für lange Videos empfiehlt sich zuerst ein Test mit **Low / Fast**. Ein Scan kann je nach Hardware wesentlich länger dauern als die Wiedergabe des Videos.
 
-| Qualität | Abstand der Stichproben | Lange Bildkante | Abstand bei der Feinprüfung |
-| --- | ---: | ---: | ---: |
-| Low / Fast | 5 s | 448 px | 1 s |
-| Middle (Vorgabe) | 2 s | 512 px | 0,5 s |
-| High / Precise | 1 s | 768 px | 0,25 s |
+| Qualität | Abstand | Lange Bildkante | Bilder je Anfrage | Feinprüfung |
+| --- | ---: | ---: | ---: | ---: |
+| Low / Fast (Stapel) | 25 s | 224 px | bis zu 8 als Bildtafel | keine |
+| Middle (Einzelscan) | 6 s | 320 px | bis zu 4 als Bildtafel | 3 s |
+| High / Precise | 2 s | 512 px | bis zu 3 Einzelbilder | 0,5 s |
+
+### Geschwindigkeit ab Version 0.3.0
+
+Für eine 33-minütige Szene mit 100 kurzen Tag-Namen ergibt **Low / Fast** 80 Stichproben in 10 Anfragen. Version 0.2.0 brauchte dafür 396 Stichproben in 132 Anfragen vor der Feinprüfung. Diese Zahlen beschreiben den Arbeitsumfang. Die Laufzeit hängt von Modell, Hardware, Auslastung und Anzahl der Tag-Gruppen ab. Der Einzelscan zeigt vor dem Start die berechnete Zahl der Anfragen für den ersten Durchgang.
+
+Mit **Low / Fast – Sekunden pro Stichprobe** kannst du den Abstand zwischen 5 und 120 Sekunden ändern. Bei 10 Sekunden sind es im Beispiel 25 Anfragen pro Tag-Gruppe, bei 60 Sekunden 5. Für kurze Testausschnitte verkleinert StashMarks das Raster, soweit die bisherigen Mindestabstände von 5, 2 und 1 Sekunde das zulassen.
+
+**Low** eignet sich als grober Überblick. Eine kurze Aktion zwischen zwei Stichproben kann komplett fehlen. Bei einem Wechsel ordnet das Plugin die Grenze der Mitte zwischen den Messpunkten zu. Kontrolliere vor allem bei Low die Zeitangaben vor dem Speichern. Du kannst einen interessanten Abschnitt separat mit **High** nachprüfen. Die Option **Bisherige Profile aus Version 0.2 verwenden** stellt bei Bedarf die alten Zeitabstände, Auflösungen und Einzelbildanfragen wieder her.
+
+Pausiere vor einem Update den Stapel bis zum Ende der aktuellen Anfrage. Bereits fertige Stapelergebnisse bleiben erhalten. Bei der Fortsetzung werden passende Messpunkte aus der bisherigen Version übernommen, soweit sie auf dem neuen Zeitraster liegen. Ein neu gewähltes Raster kann neue Bewertungen erfordern.
 
 Die Stash-Aufgabenliste zeigt den Fortschritt und erlaubt das Abbrechen. Du kannst das Fenster schließen. Öffne StashMarks in derselben Szene erneut, um die Ergebnisse zu sehen. Bei gleicher Datei, Tag-Liste, Modellkonfiguration, Qualität und gleichem Zeitraum setzt ein neuer Start einen unterbrochenen Scan fort. **Neu berechnen** verwirft die bisherigen Bildbewertungen für diese Szene.
 
@@ -81,7 +91,7 @@ Die Stash-Aufgabenliste zeigt den Fortschritt und erlaubt das Abbrechen. Du kann
 
 ## Erkennung anpassen
 
-StashMarks übergibt jeweils bis zu drei Bilder und bis zu 100 erlaubte Tag-Namen pro Anfrage an die [Ollama-Vision-Schnittstelle](https://docs.ollama.com/capabilities/vision). Große Tag-Listen brauchen mehrere Anfragen pro Bildgruppe. Wechsel zwischen erkannten Tags lösen eine Feinprüfung aus. Die Grenze liegt jeweils zwischen zwei Messpunkten. Kurze Ereignisse zwischen Stichproben können fehlen. Die Zeitabstände sind keine Genauigkeitsgarantie.
+StashMarks sendet die Bilder und die erlaubten Action-Tags an die [Ollama-Vision-Schnittstelle](https://docs.ollama.com/capabilities/vision). Low und Middle nummerieren die Einzelbilder auf einer gemeinsamen Bildtafel. Das Modell bewertet jedes Feld separat. Eine Tag-Gruppe enthält bis zu 250 Namen, bei längeren Namen weniger. Große Tag-Listen brauchen mehrere Anfragen pro Bildgruppe. StashMarks speichert auch Teilergebnisse nach jeder Tag-Gruppe. Middle und High prüfen Wechsel zwischen erkannten Tags mit zusätzlichen Bildern. Die Zeitabstände sind keine Genauigkeitsgarantie.
 
 | Einstellung | Vorgabe | Wirkung |
 | --- | ---: | --- |

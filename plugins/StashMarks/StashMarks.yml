@@ -1,6 +1,6 @@
 name: StashMarks
 description: Lokale Markervorschläge mit Atlas-Action-Tags, Start- und Endzeit zur Prüfung.
-version: "0.2.0"
+version: "0.3.0"
 url: https://github.com/Thietmar1/StashSources/tree/main/plugins/StashMarks
 interface: raw
 exec:
@@ -36,6 +36,14 @@ hooks:
     triggeredBy:
       - Scene.Create.Post
 settings:
+  classicProfiles:
+    displayName: "Bisherige Profile aus Version 0.2 verwenden"
+    description: "Standard aus. Aktivieren für das bisherige dichte Zeitraster und größere Einzelbilder."
+    type: BOOLEAN
+  lowSeconds:
+    displayName: "Low / Fast – Sekunden pro Stichprobe"
+    description: "Standard 25, einstellbar von 5 bis 120. Größere Abstände können kurze Ereignisse überspringen."
+    type: NUMBER
   batchQuality:
     displayName: "Stapelqualität für Aufgaben und neue Szenen"
     description: "low (Vorgabe), middle oder high"

@@ -52,6 +52,9 @@
     if (!value || value.problem) throw Error(value?.problem || "Keine Antwort von StashMarks.");
     return value;
   }
+  function speed(s) {
+    return s.calls ? s.calls+" Anfragen · Ø "+Math.round(s.seconds/s.calls)+" s" : "";
+  }
   function setupDashboard() {
     const panel = element("dialog", undefined, "sm-review sm-dashboard");
     document.body.append(panel);
@@ -128,7 +131,7 @@
           link.rel="noopener";
           const phase = names[row.status]+(row.status==="running"?" "+Math.floor(row.progress*100)+" %":"");
           line.append(link,element("span",row.quality),element("span",phase),
-            element("span",row.status==="done"?row.checked+" / "+row.total+" geprüft":""));
+            element("span",row.status==="done"?row.checked+" / "+row.total+" geprüft":speed(row)));
           if(row.problem) line.append(element("small",row.problem));
           list.append(line);
         }
@@ -207,6 +210,7 @@
       button("Warteschlange",()=>{dialog.close();dashboard();}), button("Schließen", () => dialog.close()));
     const meta = element("p", "Atlas wird geladen …");
     const controls = element("div", undefined, "sm-controls");
+    const estimate = element("p");
     const status = element("p");
     status.setAttribute("role","status");
     const rows = element("section");
@@ -218,7 +222,21 @@
     const fresh = element("input");
     fresh.type = "checkbox";
     const run = button("Scan starten", scan, "sm-primary");
-    dialog.append(head, meta, controls, status, rows);
+    dialog.append(head, meta, controls, estimate, status, rows);
+    function updateEstimate() {
+      const profile = info?.profiles?.[quality.value];
+      if (!profile) return;
+      const duration = Math.round((end.valueAsNumber-start.valueAsNumber)*1000);
+      if (!(duration>0 && duration<=info.duration)) {estimate.textContent="";return;}
+      const [step,,fine,group]=profile;
+      const interval=Math.min(step,Math.max({low:5000,middle:2000,high:1000}[quality.value],Math.floor(duration/6)));
+      const images=Math.ceil(duration/interval);
+      const calls=Math.ceil(images/group)*info.groups;
+      estimate.textContent=images+" Stichproben · "+info.groups+" Tag-Gruppen · "+calls+
+        " Modellanfragen ohne Cache"+(fine?" plus Feinprüfung":" · Kurze Ereignisse können fehlen");
+    }
+    controls.addEventListener("input", updateEstimate);
+    controls.addEventListener("click", updateEstimate);
     let info, job, timer, loading = false, saving = false, polling = false;
     let batchMode = new URLSearchParams(location.search).get("stashmarks")==="review";
     function render() {
@@ -226,6 +244,8 @@
       if (switchView.hidden || job) batchMode=false;
       switchView.textContent=batchMode?"Zum Einzelscan":"Stapel prüfen";
       controls.hidden=batchMode;
+      estimate.hidden=batchMode;
+      updateEstimate();
       show(batchMode?info.batch:info.state);
     }
     async function operation(mode) {
@@ -307,7 +327,7 @@
         } else if (["READY","RUNNING","STOPPING"].includes(findJob?.status)) {
           status.textContent = mine ? (s.phase === "refine" ? "Feinprüfung" : "Erkennung") +
             " · " + (s.completed || 0) + " / " + (s.total || "…") +
-            " Bilder. Du kannst das Fenster schließen." : "Auftrag #" + job.id + " in Stash …";
+            " Bilder · " + speed(s) + " · Du kannst das Fenster schließen." : "Auftrag #" + job.id + " in Stash …";
           return;
         } else {
           status.textContent = "Scan unterbrochen oder beendet. Mit gleichen Einstellungen fortsetzen. Stash-Protokoll prüfen.";
@@ -338,6 +358,7 @@
           "Ggf. höhere Qualität oder niedrigere Mindestkonfidenz testen.");
       if (batchMode) status.textContent="Stapel · "+Object.keys(s.decisions||{}).length+" / "+
         s.suggestions.length+" geprüft · Nur offene Vorschläge werden angezeigt.";
+      if(s.calls) status.textContent += " · " + speed(s);
       s.suggestions.forEach((item,index)=>{if(!s.decisions?.[index]) suggestion(item,index);});
     }
     function suggestion(item,index) {

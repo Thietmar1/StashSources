@@ -56,7 +56,7 @@ class Recognition(unittest.TestCase):
         self.assertEqual(rec.intervals(samples,0,3500,55,0,2100),[])
         self.assertEqual(rec.refinements(list(samples),samples,0,3500,250,55),
                          [250,500,750,1250,1500,1750,2250,2500,2750])
-        for q, count in zip(("low","middle","high"), (6,15,30)):
+        for q, count in zip(("low","middle","high"), (2,5,15)):
             self.assertEqual(len(rec.coarse_times(0,30000,rec.PROFILES[q][0])),count)
 
     def test_stash_catalog(self):
@@ -99,7 +99,7 @@ class Recognition(unittest.TestCase):
                 return result
             def submit(**extra):
                 return sm.run(dict(args={**args,**extra},server_connection={"Dir":tmp}))
-            with patch.object(sm,"catalog",return_value=(info,str(video),"http://ollama",{})):
+            with patch.object(sm,"catalog",return_value=(info,str(video),"http://ollama",{"classicProfiles":True})):
                 with patch.object(rec.Vision,"classify",side_effect=[[{},{"3":90},{"3":90}], TimeoutError()]):
                     with self.assertRaises(rec.Problem):
                         submit()

@@ -32,6 +32,9 @@ def database(root):
             unmarked INTEGER DEFAULT 0, token TEXT DEFAULT ''
         );
         CREATE INDEX IF NOT EXISTS by_status ON items(status,updated);
+        CREATE TABLE IF NOT EXISTS timing(
+            sid TEXT PRIMARY KEY, token TEXT, mode TEXT, calls INTEGER, seconds REAL
+        );
         CREATE TABLE IF NOT EXISTS control(
             id INTEGER PRIMARY KEY, paused INTEGER DEFAULT 0, errors INTEGER DEFAULT 0,
             notice TEXT DEFAULT ''
@@ -219,14 +222,21 @@ def process(db, root, conn, row, cfg):
     sid, started = row["sid"], time.monotonic()
     path = root/"batch"/(sid+".json")
     state = {"request":row["token"] or secrets.token_hex(12)}
+    previous = db.execute("SELECT mode FROM timing WHERE sid=? AND token=?", (sid,state["request"])).fetchone()
+    prior = row["elapsed"] if previous and previous["mode"] == timing_mode(cfg,row["quality"]) else 0
     with db:
         db.execute("UPDATE items SET status='running',token=? WHERE sid=?", (state["request"],sid))
+
+    def timing(current):
+        db.execute("INSERT OR REPLACE INTO timing VALUES(?,?,?,?,?)",
+                   (sid,current["request"], timing_mode(cfg,row["quality"]),current["calls"],current["seconds"]))
 
     def checkpoint(current, progress):
         elapsed = time.monotonic()-started
         with db:
+            timing(current)
             db.execute("UPDATE items SET progress=?,elapsed=? WHERE sid=?",
-                       (progress,row["elapsed"]+elapsed,sid))
+                       (progress,prior+elapsed,sid))
         if control(db)["paused"] or not in_window(cfg) or elapsed >= SLICE:
             raise Suspend()
 
@@ -254,8 +264,9 @@ def process(db, root, conn, row, cfg):
                         break
                     decide(conn,sid,state,i,"auto")
                     sm.save(path,state)
-        elapsed = row["elapsed"] + time.monotonic()-started
+        elapsed = prior + time.monotonic()-started
         with db:
+            timing(state)
             db.execute("""UPDATE items SET status='done',updated=?,progress=1,total=?,checked=?,elapsed=?,
                 problem='' WHERE sid=?""", (time.time(),len(state["suggestions"]),
                 len(state.get("decisions",{})),elapsed,sid))
@@ -272,6 +283,10 @@ def process(db, root, conn, row, cfg):
                 db.execute("UPDATE control SET paused=1,notice='Nach drei Fehlern pausiert. Einstellungen prüfen.'")
 
 
+def timing_mode(cfg, quality):
+    return str(sm.plan(quality, cfg, 3600000))
+
+
 def overview(db, args, cfg):
     where = {"all":"1", "open":"status='done' AND total>checked",
              "active":"status IN ('running','queued')", "error":"status='error'",
@@ -282,7 +297,8 @@ def overview(db, args, cfg):
     counts = dict(db.execute("SELECT status,count(*) FROM items GROUP BY status"))
     pending = db.execute("SELECT coalesce(sum(total-checked),0) FROM items WHERE status='done'").fetchone()[0]
     count = db.execute("SELECT count(*) FROM items WHERE "+where).fetchone()[0]
-    rows = db.execute("""SELECT sid,title,quality,status,progress,total,checked,problem FROM items WHERE """+where+
+    rows = db.execute("""SELECT items.sid,title,quality,status,progress,total,checked,problem,calls,seconds
+                      FROM items LEFT JOIN timing USING(sid,token) WHERE """+where+
                       """ ORDER BY CASE status WHEN 'running' THEN 0 WHEN 'done' THEN 1 WHEN 'error' THEN 2
                       ELSE 3 END,updated DESC LIMIT 25 OFFSET ?""", (page*25,))
     eta = 0
@@ -290,8 +306,9 @@ def overview(db, args, cfg):
         remaining = db.execute("""SELECT sum(duration*(1-progress)) FROM items WHERE quality=?
             AND status IN ('running','queued')""", (quality,)).fetchone()[0]
         if remaining:
-            ratio = db.execute("""SELECT sum(elapsed)/sum(duration) FROM items
-                WHERE quality=? AND status='done' AND elapsed>=1""", (quality,)).fetchone()[0]
+            ratio = db.execute("""SELECT sum(elapsed)/sum(duration*progress) FROM items JOIN timing USING(sid,token)
+                WHERE quality=? AND mode=? AND status IN ('done','running') AND elapsed>=1 AND progress>0""",
+                               (quality,timing_mode(cfg,quality))).fetchone()[0]
             if not ratio:
                 eta = None
                 break

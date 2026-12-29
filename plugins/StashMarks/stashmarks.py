@@ -8,10 +8,11 @@ from pathlib import Path
 import re
 import sys
 import tempfile
+import time
 from urllib.error import HTTPError, URLError
 
-from recognition import (DEFAULT_MODEL, PROFILES, Problem, Video, Vision, atlas,
-                         coarse_times, intervals, post, refinements)
+from recognition import (DEFAULT_MODEL, PROFILES, CLASSIC, Problem, Video, Vision, atlas,
+                         coarse_times, intervals, post, refinements, tag_groups)
 
 
 def stash(connection, query, **variables):
@@ -98,34 +99,60 @@ def save(path, state):
 
 
 def public(state):
-    return {k: v for k, v in state.items() if k not in ("samples", "key")}
+    return {k: v for k, v in state.items() if k not in ("samples", "key", "partial")}
+
+
+def plan(profile, cfg, duration):
+    if cfg.get("classicProfiles") is True:
+        return (*CLASSIC[profile], 3)
+    step, size, fine = PROFILES[profile]
+    if profile == "low":
+        step = round(1000*setting(cfg, "lowSeconds", 25, 120))
+        if step < 5000:
+            raise Problem("Low / Fast benötigt mindestens 5 Sekunden pro Stichprobe.")
+    # Keep several samples on short preview ranges.
+    step = min(step, max(CLASSIC[profile][0], duration//6))
+    return step, size, fine, {"low":8, "middle":4, "high":3}[profile]
 
 
 def scan(args, info, source, base, cfg, path, state, checkpoint=None):
     profile = args.get("quality")
     if profile not in PROFILES:
         raise Problem("Unbekannte Qualitätsstufe.")
-    step, size, fine = PROFILES[profile]
     start, end = args.get("start"), args.get("end")
     if (type(start) is not int or type(end) is not int or
             not 0 <= start < end <= info["duration"] or info["fileId"] != args.get("fileId")):
         raise Problem("Datei oder Zeitbereich ungültig. Szene neu laden.")
+    step, size, fine, group_size = plan(profile,cfg,end-start)
+    classic = cfg.get("classicProfiles") is True
     threshold = setting(cfg, "threshold", 55, 100)
     gap = round(setting(cfg, "gap", 1, 15)*1000)
     minimum = round(setting(cfg, "minimum", 0, 60)*1000)
     vision = Vision(base, info["model"])
+    if not classic and profile in ("low","middle"):
+        vision.tile_size = size
     tags = info["tags"]
     video = Path(source)
     if not video.is_file():
         raise Problem("Originalvideo ist im Stash-Container nicht erreichbar.")
     stat = video.stat()
-    key = hashlib.sha256(json.dumps([1, info, str(video), stat.st_size, stat.st_mtime_ns,
-                                     base, profile, start, end], sort_keys=True).encode()).hexdigest()
+    def fingerprint(version):
+        return hashlib.sha256(json.dumps([version, info, str(video), stat.st_size, stat.st_mtime_ns,
+                                          base, profile, start, end], sort_keys=True).encode()).hexdigest()
+
+    legacy = fingerprint(1)
+    key = legacy if classic else fingerprint([2, step, size, fine, group_size])
     old = read(path)
     samples = {}
-    if old.get("key") == key and args.get("fresh") is not True:
+    reuse = old.get("key") in (key, legacy) and args.get("fresh") is not True
+    if reuse:
         samples = {int(t): hits for t, hits in old["samples"].items()}
+        if old.get("key") == key and old.get("partial"):
+            state["partial"] = old["partial"]
+    groups = list(tag_groups(tags, classic))
     state.update(key=key, samples=samples, quality=profile, start=start, end=end,
+                 calls=old.get("calls",0) if reuse else 0, seconds=old.get("seconds",0) if reuse else 0,
+                 step=step, classic=classic, groups=len(groups),
                  fileId=info["fileId"], root=info["root"], phase="coarse")
     save(path, state)
     decoder = Video(video, size)
@@ -134,17 +161,32 @@ def scan(args, info, source, base, cfg, path, state, checkpoint=None):
         pending = [t for t in points if t not in samples]
         state.update(phase=phase, total=len(points), completed=len(points)-len(pending))
         save(path, state)
-        for i in range(0, len(pending), 3):
-            if checkpoint:
-                checkpoint(state, offset + weight*state["completed"]/len(points))
-            times = pending[i:i+3]
-            frames = [decoder.frame(max(start, min(t, end-100))) for t in times]
-            hits = [{} for _ in frames]
-            for j in range(0, len(tags), 100):
-                part = tags[j:j+100]
-                predictions = vision.classify(frames, part)
+        for i in range(0, len(pending), group_size):
+            times = pending[i:i+group_size]
+            partial = state.get("partial") or {}
+            if partial.get("times") != times:
+                partial = {"times":times, "next":0, "hits":[{} for _ in times]}
+            hits = partial["hits"]
+            frames = None
+            for j in range(partial["next"],len(groups)):
+                if checkpoint:
+                    done = state["completed"] + len(times)*j/len(groups)
+                    checkpoint(state, offset + weight*done/len(points))
+                if frames is None:
+                    frames = [decoder.frame(max(start, min(t, end-100))) for t in times]
+                began = time.monotonic()
+                predictions = vision.classify(frames, groups[j])
+                state["calls"] += 1
+                state["seconds"] = round(state["seconds"] + time.monotonic()-began, 3)
+                if len(predictions) != len(times):
+                    raise Problem("Anzahl der Bilder und Modellantworten stimmt nicht überein.")
                 for record, prediction in zip(hits, predictions):
                     record.update(prediction)
+                if j+1 < len(groups):
+                    partial["next"] = j+1
+                    state["partial"] = partial
+                    save(path,state)
+            state.pop("partial",None)
             samples.update(zip(times, hits))
             state["completed"] += len(times)
             save(path, state)
@@ -153,9 +195,10 @@ def scan(args, info, source, base, cfg, path, state, checkpoint=None):
 
     try:
         coarse = coarse_times(start, end, step)
-        evaluate(coarse, "coarse", 0, .6)
+        evaluate(coarse, "coarse", 0, .6 if fine else 1)
         extra = refinements(coarse, samples, start, end, fine, threshold)
-        evaluate(extra, "refine", .6, .4)
+        if extra:
+            evaluate(extra, "refine", .6, .4)
         used = {t: samples[t] for t in coarse+extra}
         suggestions = intervals(used, start, end, threshold, gap, minimum)
         state.update(phase="done", suggestions=suggestions, frames=len(used))
@@ -212,9 +255,12 @@ def run(data):
     if mode == "status":
         return public(read(path))
     if mode == "catalog":
-        info, *_ = catalog(connection, sid)
+        info, _, _, cfg = catalog(connection, sid)
         batch_path = root / "batch" / path.name
-        return dict(info, state=public(read(path)), batch=public(read(batch_path)))
+        classic = cfg.get("classicProfiles") is True
+        profiles = {q:plan(q,cfg,info["duration"]) for q in PROFILES}
+        return dict(info, state=public(read(path)), batch=public(read(batch_path)), profiles=profiles,
+                    groups=len(list(tag_groups(info["tags"],classic))))
     with locked(root / "analysis.lock"):
         state = {"request": str(args.get("request", ""))[:64]}
         try:
