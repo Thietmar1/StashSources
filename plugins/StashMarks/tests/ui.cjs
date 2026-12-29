@@ -23,6 +23,7 @@ w.HTMLDialogElement.prototype.showModal = function(){ this.open = true; };
 w.HTMLDialogElement.prototype.close = function(){ this.open = false; };
 let task;
 const saved = [], decisions = [];
+let allowed = [{id:"1",name:"Walking"},{id:"2",name:"Running"}];
 w.confirm=()=>true;
 const markers = [{primary_tag:{id:"2"}, seconds:5, end_seconds:null}];
 w.fetch = async (url, opts) => {
@@ -34,9 +35,10 @@ w.fetch = async (url, opts) => {
     status:"done",checked:0,total:2}],counts:{done:1},count:1,pending:2,allowed:true,quality:"low"}};
   else if (v.args?.mode === "enqueue") {task=v.args;data={runPluginTask:"4"};}
   else if (v.args?.mode === "decision") {decisions.push(v.args);data={runPluginOperation:{ok:true}};}
-  else if (v.args?.mode === "catalog") data = {runPluginOperation:{state:{}, root:"12", duration:80000,
+  else if (v.args?.mode === "tags") data = {runPluginOperation:{tags:allowed}};
+  else if (v.args?.mode === "catalog") data = {runPluginOperation:{state:{}, root:"4200", duration:80000,
       profiles:{middle:[6000,320,3000,4],high:[2000,512,500,3]},groups:2,
-      batch:{phase:"done",request:"batch1",fileId:"4",root:"12",frames:12,
+      batch:{phase:"done",request:"batch1",fileId:"4",root:"4200",frames:12,
         suggestions:[{tag:"1",start:0,end:7000,score:72},{tag:"2",start:7000,end:11000,score:89}]},
       tags:[{id:"1",name:"Walking"},{id:"2",name:"Running"}], model:"demo", configured:true, fileId:"4"}};
   else if (v.args?.mode === "scan") {
@@ -44,7 +46,7 @@ w.fetch = async (url, opts) => {
     data = {runPluginTask:"7"};
   } else if (query.includes("findJob")) data = {findJob:{status:"FINISHED"}};
   else if (v.args?.mode === "status") data = {runPluginOperation:{request:task.request, phase:"done",
-    fileId:"4",root:"12",frames:31,suggestions:[{tag:"1",start:0,end:7000,score:82}]}};
+    fileId:"4",root:"4200",frames:31,suggestions:[{tag:"1",start:0,end:7000,score:82}]}};
   else if (query.includes("findScene")) data = {findScene:{files:[{id:"4",duration:80}],scene_markers:markers}};
   else if (query.includes("sceneMarkerCreate")) {
     saved.push(v.input);
@@ -81,6 +83,13 @@ async function test() {
   await tick();
   assert.match(one(".sm-row small").textContent,/bereits/);
   assert.equal(saved.length,0);
+  const previous = allowed;
+  allowed = allowed.slice(0,1);
+  button("Speichern").click();
+  await tick();
+  assert.match(one(".sm-row small").textContent,/nicht mehr/);
+  assert.equal(saved.length,0);
+  allowed = previous;
   markers[0].seconds=1;
   markers[0].end_seconds=4;
   button("Speichern").click();

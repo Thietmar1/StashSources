@@ -1,13 +1,15 @@
 # StashMarks
 
-StashMarks analysiert ganze Szenen im Hintergrund oder prüft einzelne Ausschnitte. Jeder Vorschlag enthält ein Action-Tag aus deinem Atlas-Baum, einen Start und ein Ende. Du kannst alle drei Angaben vor dem Speichern korrigieren. Vorhandene Marker und Tags werden weder geändert noch gelöscht.
+StashMarks analysiert ganze Szenen im Hintergrund oder prüft einzelne Ausschnitte. Jeder Vorschlag enthält einen Tag aus Gruppe 4200, einen Start und ein Ende. Du kannst alle drei Angaben vor dem Speichern korrigieren. Vorhandene Marker und Tags werden weder geändert noch gelöscht.
 
 ## Einrichtung
 
 1. Füge bei Bedarf unter **Einstellungen → Plugins → Verfügbare Plugins** die [StashSources-Quelle](https://raw.githubusercontent.com/Thietmar1/StashSources/stable/index.yml) hinzu. Aktualisiere die Liste, installiere **StashMarks** und lade Plugins und Browserseite neu.
 2. Prüfe, ob Stash im Container Python 3.9 oder neuer mit OpenCV oder dem Befehl `ffmpeg` ausführen kann. Der Decoder liest die erste von Stash gelieferte Videodatei direkt. StashMarks braucht Schreibrechte im Stash-Konfigurationsordner.
-3. Speichere die Gruppierung aus [Tag Atlas](https://gitlab.com/allisless0/stash-plugins/-/tree/main/plugins/TagAtlas) als Tag-Hierarchie in Stash. Die automatische Suche bevorzugt von Atlas angelegte Gruppen namens **Action** oder **Action (category)**. Sie durchsucht alle Untergruppen und überspringt die von Atlas markierten Ordnertags. Ohne Atlas-Beschreibungen werden nur Blätter angeboten. Bei mehreren möglichen Wurzeln oder einer abweichenden Bezeichnung trage bei **Atlas Action – Stamm-Tag-ID** die ID der übergeordneten Gruppe ein. Die ID eines einzelnen Tags reicht dafür nicht.
+3. Prüfe in Stash unter `/tags/4200`, welche Tags zur Gruppe gehören. Ab Version 0.4.0 verwenden Einzel- und Stapelscans ausschließlich alle untergeordneten Tags dieser Gruppe, einschließlich Untergruppen und ihrer Tags. Mehrfach zugeordnete Tags zählen einmal. Die Gruppe selbst und andere Zweige bleiben außen vor. Die frühere Stamm-Tag-ID und die automatische Suche nach „Action“ entfallen. Fehlt die Gruppe oder ist sie leer, stoppt die Analyse. Die Szenenauswahl und die Qualitätsprofile bleiben unverändert.
 4. Öffne **Einstellungen → Plugins → StashMarks**. Trage die aus dem Stash-Container erreichbare lokale Ollama-Basisadresse ein, etwa `http://ollama:11434`. Ohne Eintrag wird die Adresse aus Stash Discovery übernommen, sofern vorhanden. Das leere Modellfeld verwendet die in [recognition.py](recognition.py) eingestellte Qwen3-VL-Variante. Für Gemma 4 kannst du beispielsweise `gemma4:12b` eintragen. Das Vision-Modell muss lokal in Ollama installiert sein und strukturierte Antworten unterstützen. Nach Änderungen die Szenenseite neu laden.
+
+**Beim Update auf 0.4.0** können Szenen aus einer anderen Tag-Gruppe erneut eingereiht werden. Alte Ergebnisse mit fremden Tags sind für die Markerprüfung gesperrt. Beim nächsten Scan dieser Szenen werden sie durch neue Vorschläge ersetzt. Bereits gespeicherte Stash-Marker bleiben erhalten.
 
 ## Hintergrundanalyse und Prüfung
 
@@ -85,13 +87,13 @@ Die Stash-Aufgabenliste zeigt den Fortschritt und erlaubt das Abbrechen. Du kann
 ## Prüfung und Speicherung im Einzelscan
 
 - **Ansehen** springt im Player an den vorgeschlagenen Start. Beim erneuten Öffnen bleiben die Änderungen auf dieser Seite erhalten.
-- Ändere das Action-Tag über die Auswahlliste und korrigiere Start oder Ende in Sekunden. Das Ende muss nach dem Start und innerhalb der Szene liegen.
+- Ändere den Tag über die Auswahlliste und korrigiere Start oder Ende in Sekunden. Das Ende muss nach dem Start und innerhalb der Szene liegen.
 - **Speichern** erstellt genau einen [Stash-Marker](https://github.com/stashapp/stash/blob/develop/graphql/schema/types/scene-marker.graphql) mit dem gewählten Tag als Primärtag und Titel. Vor dem Anlegen prüft StashMarks erneut, ob bereits ein Marker mit demselben Primärtag im Zeitbereich liegt. Andere Tags können sich zeitlich überlappen. Lade die Seite bei Bedarf neu, um den Marker im Stash-Player zu sehen.
 - **Verwerfen** entfernt den Vorschlag aus der aktuellen Ansicht. Beim Neuladen erscheinen die ursprünglichen Vorschläge wieder. Ungespeicherte Änderungen gehen beim Verlassen der Szene verloren.
 
 ## Erkennung anpassen
 
-StashMarks sendet die Bilder und die erlaubten Action-Tags an die [Ollama-Vision-Schnittstelle](https://docs.ollama.com/capabilities/vision). Low und Middle nummerieren die Einzelbilder auf einer gemeinsamen Bildtafel. Das Modell bewertet jedes Feld separat. Eine Tag-Gruppe enthält bis zu 250 Namen, bei längeren Namen weniger. Große Tag-Listen brauchen mehrere Anfragen pro Bildgruppe. StashMarks speichert auch Teilergebnisse nach jeder Tag-Gruppe. Middle und High prüfen Wechsel zwischen erkannten Tags mit zusätzlichen Bildern. Die Zeitabstände sind keine Genauigkeitsgarantie.
+StashMarks sendet die Bilder und die Tags aus Gruppe 4200 an die [Ollama-Vision-Schnittstelle](https://docs.ollama.com/capabilities/vision). Low und Middle nummerieren die Einzelbilder auf einer gemeinsamen Bildtafel. Das Modell bewertet jedes Feld separat. Eine Tag-Gruppe enthält bis zu 250 Namen, bei längeren Namen weniger. Große Tag-Listen brauchen mehrere Anfragen pro Bildgruppe. StashMarks speichert auch Teilergebnisse nach jeder Tag-Gruppe. Middle und High prüfen Wechsel zwischen erkannten Tags mit zusätzlichen Bildern. Die Zeitabstände sind keine Genauigkeitsgarantie.
 
 | Einstellung | Vorgabe | Wirkung |
 | --- | ---: | --- |

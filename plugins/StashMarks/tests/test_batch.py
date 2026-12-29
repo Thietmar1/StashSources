@@ -20,6 +20,8 @@ class QueueTest(unittest.TestCase):
         self.source = self.root / "example.avi"
         self.source.write_bytes(b"fixture")
         self.cfg = {}
+        self.tags = [dict(id="3",name="A"),dict(id="5",name="B")]
+        stack.enter_context(patch.object(sm,"group_tags",side_effect=lambda conn:self.tags))
         self.jobs, self.created = [], []
         self.scenes = [dict(id=str(n), title="Test "+str(n), files=[dict(id=str(n),duration=20)],
                             scene_markers=[]) for n in range(1,8)]
@@ -31,7 +33,7 @@ class QueueTest(unittest.TestCase):
             side_effect=lambda frames,tags:[{"3":92,"5":68} for t in frames]))
 
     def catalog(self, conn, sid):
-        info = dict(root="1",fileId=sid,model="demo",configured=True,duration=20000,
+        info = dict(root="4200",fileId=sid,model="demo",configured=True,duration=20000,
                     tags=[dict(id="3",name="A"),dict(id="5",name="B")])
         return info,self.source,"http://ollama",self.cfg
 
@@ -88,6 +90,27 @@ class QueueTest(unittest.TestCase):
         self.call("enqueue",scope="selected",ids=["2","3","3"])
         self.assertEqual(self.call("overview")["counts"],{"done":2})
 
+    def test_removed_tag_blocked_on_review_and_auto_save(self):
+        self.call("enqueue",scope="selected",ids=["2","3"])
+        self.work()
+        state = sm.read(self.root/"batch"/"2.json")
+        self.tags = self.tags[1:]
+        with self.assertRaises(Problem):
+            self.call("decision",sceneId="2",request=state["request"],index=0,action="save")
+        self.cfg.update(autoSave=True,autoThreshold=90)
+        self.work()
+        self.assertFalse(self.created)
+        self.assertEqual(self.call("overview")["counts"], {"done":2})
+
+    def test_old_group_does_not_block_requeue(self):
+        self.call("enqueue",scope="selected",ids=["2"])
+        self.work()
+        path = self.root/"batch"/"2.json"
+        sm.save(path,dict(sm.read(path),root="99"))
+        sm.save(self.root/"2.json",dict(root="99",phase="done",start=0,end=20000,fileId="2"))
+        self.call("enqueue",scope="unmarked",limit=1)
+        self.assertEqual(self.call("overview")["counts"], {"queued":1})
+
     def test_restart_and_windows(self):
         now=datetime.datetime(2025,1,1,0,45)
         self.assertTrue(batch.in_window({"window":"23:30-05:30"},now))
@@ -139,7 +162,7 @@ class QueueTest(unittest.TestCase):
         self.assertFalse(self.jobs)
 
     def test_skip(self):
-        sm.save(self.root/"2.json",dict(phase="done",start=0,end=20000,fileId="2"))
+        sm.save(self.root/"2.json",dict(root="4200",tags=self.tags,phase="done",start=0,end=20000,fileId="2"))
         self.call("enqueue",scope="unmarked",limit=1)
         self.assertEqual(self.call("overview")["rows"][0]["sid"],"3")
         self.scenes[2]["scene_markers"]=[dict(id="4")]

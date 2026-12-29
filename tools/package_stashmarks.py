@@ -25,7 +25,7 @@ def package(output_dir, revision, check=False):
     index = f"""- id: StashMarks
   name: StashMarks
   metadata:
-    description: Atlas-Markervorschläge für ganze Szenen mit Hintergrundwarteschlange und zentraler Prüfung
+    description: Markervorschläge mit Tags unter Gruppe 4200, Hintergrundwarteschlange und zentraler Prüfung
   version: "{version}-{revision}"
   date: "{now:%Y-%m-%d %H:%M:%S}"
   path: {archive.name}

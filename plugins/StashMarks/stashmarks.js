@@ -111,7 +111,7 @@
         summary.textContent = (paused?"Pausiert":!data.allowed?"Außerhalb des Zeitfensters":
           (c.queued||c.running)?"Aktiv":"Bereit") + " · " + (c.queued||0) + " warten · " + (c.done||0) +
           " fertig · " + (c.error||0) + " Fehler · " + data.pending + " offene Vorschläge";
-        hint.textContent = "Ganze Szenen · Einzelbilder und Action-Tags an Ollama · " +
+        hint.textContent = "Ganze Szenen · Einzelbilder und Tags unter #4200 an Ollama · " +
           (auto?"Automatisch speichern ab "+data.autoThreshold+" %":"Alle Vorschläge manuell prüfen") +
           (data.window?" · "+data.window+" (Serverzeit)":"");
         details.textContent = (data.notice||"") + (data.eta?" · Geschätzte Restlaufzeit " +
@@ -208,7 +208,7 @@
     switchView.hidden=true;
     head.append(element("h2","StashMarks"),switchView,
       button("Warteschlange",()=>{dialog.close();dashboard();}), button("Schließen", () => dialog.close()));
-    const meta = element("p", "Atlas wird geladen …");
+    const meta = element("p", "Tag-Gruppe wird geladen …");
     const controls = element("div", undefined, "sm-controls");
     const estimate = element("p");
     const status = element("p");
@@ -279,7 +279,7 @@
       loading = true;
       try {
         info = await operation("catalog");
-        meta.textContent = "Atlas Action #" + info.root + " · " + info.tags.length + " Tags · " +
+        meta.textContent = "Tag-Gruppe #" + info.root + " · " + info.tags.length + " Tags · " +
           info.model + (info.configured ? "" : " · Bitte Ollama-Adresse konfigurieren und Seite neu laden.");
         end.value = info.duration/1000;
         fill(info.state);
@@ -346,11 +346,12 @@
       if (s.problem) { status.textContent = s.problem; return; }
       if (s.phase !== "done") {
         status.textContent = s.phase ? "Unvollständiger Scan. Mit gleichen Einstellungen fortsetzen." :
-          "Der Scan sendet Einzelbilder und Action-Tag-Namen an dein konfiguriertes Ollama. Nur Speichern legt Marker an.";
+          "Der Scan sendet Einzelbilder und Tag-Namen an dein konfiguriertes Ollama. Nur Speichern legt Marker an.";
         return;
       }
-      if (s.fileId !== info.fileId || s.root !== info.root) {
-        status.textContent = "Datei oder Atlas-Gruppe geändert. Bitte neu scannen.";
+      const allowed = new Set(info.tags.map(t => t.id));
+      if (s.fileId !== info.fileId || s.root !== info.root || s.suggestions.some(item => !allowed.has(item.tag))) {
+        status.textContent = "Datei oder Tag-Gruppe geändert. Bitte neu scannen.";
         return;
       }
       status.textContent = s.frames + " Bilder · " + s.suggestions.length + " Vorschläge · " +
@@ -378,7 +379,7 @@
           dialog.close();
         } catch (e) { note.textContent = e.message; }
       });
-      row.append(field("Action · " + item.score + " %", select),field("Start (s)",a),field("Ende (s)",b),
+      row.append(field("Tag · " + item.score + " %", select),field("Start (s)",a),field("Ende (s)",b),
         preview,save,button("Verwerfen", () => batchMode ? decide("reject") : row.remove()), note);
       rows.append(row);
       async function decide(action) {
@@ -401,8 +402,10 @@
         saving = true;
         busy(true);
         try {
-          const tag = info.tags.find(t => t.id === select.value);
-          if (!tag) throw Error("Ein Action-Tag auswählen.");
+          const selected = select.value;
+          if (!selected) throw Error("Einen Tag auswählen.");
+          const tag = (await operation("tags")).tags.find(t => t.id === selected);
+          if (!tag) throw Error("Tag nicht mehr in der Gruppe. Seite neu laden.");
           const times = range(a,b,info.duration);
           const input = {scene_id:id, primary_tag_id:tag.id, title:tag.name,
             seconds:times.start/1000, end_seconds:times.end/1000};

@@ -11,7 +11,7 @@ import tempfile
 import time
 from urllib.error import HTTPError, URLError
 
-from recognition import (DEFAULT_MODEL, PROFILES, CLASSIC, Problem, Video, Vision, atlas,
+from recognition import (DEFAULT_MODEL, PROFILES, CLASSIC, Problem, Video, Vision, ROOT_TAG, descendants,
                          coarse_times, intervals, post, refinements, tag_groups)
 
 
@@ -44,26 +44,30 @@ def catalog(connection, sid):
     if not files or not files[0].get("duration"):
         raise Problem("Keine Videodatei mit bekannter Dauer gefunden.")
     file = files[0]
+    base = (cfg.get("ollama") or "").strip() or ((config.get("StashDiscovery") or {}).get("ollama") or "").strip()
+    model = (cfg.get("model") or "").strip() or DEFAULT_MODEL
+    info = dict(root=ROOT_TAG, tags=group_tags(connection), model=model, configured=bool(base),
+                duration=int(file["duration"]*1000), fileId=str(file["id"]))
+    return info, file["path"], base, cfg
+
+
+def group_tags(connection):
     tags = []
     page = 1
     while True:
-        batch = stash(connection, """query($page:Int!){
-            findTags(filter:{page:$page,per_page:500,sort:"id",direction:ASC}){
-                count tags{id name description parents{id}}
+        batch = stash(connection, """query($page:Int!,$root:ID!){
+            findTags(tag_filter:{parents:{value:[$root],modifier:INCLUDES,depth:-1}},
+                     filter:{page:$page,per_page:500,sort:"id",direction:ASC}){
+                count tags{id name parents{id}}
             }
-        }""", page=page)["findTags"]
+        }""", page=page, root=ROOT_TAG)["findTags"]
         tags.extend(batch["tags"])
         if len(tags) >= batch["count"]:
             break
         if not batch["tags"]:
             raise Problem("Tag-Liste unvollständig. Bitte erneut versuchen.")
         page += 1
-    root, actions = atlas(tags, str(cfg.get("root") or "").strip())
-    base = (cfg.get("ollama") or "").strip() or ((config.get("StashDiscovery") or {}).get("ollama") or "").strip()
-    model = (cfg.get("model") or "").strip() or DEFAULT_MODEL
-    info = dict(root=root, tags=actions, model=model, configured=bool(base),
-                duration=int(file["duration"]*1000), fileId=str(file["id"]))
-    return info, file["path"], base, cfg
+    return descendants(tags)
 
 
 def setting(cfg, key, default, limit):
@@ -99,7 +103,7 @@ def save(path, state):
 
 
 def public(state):
-    return {k: v for k, v in state.items() if k not in ("samples", "key", "partial")}
+    return {k: v for k, v in state.items() if k not in ("samples", "key", "partial", "tags")}
 
 
 def plan(profile, cfg, duration):
@@ -201,7 +205,7 @@ def scan(args, info, source, base, cfg, path, state, checkpoint=None):
             evaluate(extra, "refine", .6, .4)
         used = {t: samples[t] for t in coarse+extra}
         suggestions = intervals(used, start, end, threshold, gap, minimum)
-        state.update(phase="done", suggestions=suggestions, frames=len(used))
+        state.update(phase="done", suggestions=suggestions, frames=len(used), tags=tags)
         if old.get("suggestions") == suggestions and old.get("key") == key:
             state["decisions"] = old.get("decisions", {})
         save(path, state)
@@ -245,6 +249,8 @@ def run(data):
         raise Problem("Ungültige Szenen-ID.")
     root = Path(connection["Dir"]) / "stashmarks"
     mode = args.get("mode")
+    if mode == "tags":
+        return {"tags": group_tags(connection)}
     if mode not in ("scan", "status", "catalog"):
         import batch
         return batch.handle(root, connection, args)

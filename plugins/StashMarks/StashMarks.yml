@@ -1,6 +1,6 @@
 name: StashMarks
-description: Lokale Markervorschläge mit Atlas-Action-Tags, Start- und Endzeit zur Prüfung.
-version: "0.3.0"
+description: Lokale Markervorschläge nur mit Tags unter Gruppe 4200, Start- und Endzeit zur Prüfung.
+version: "0.4.0"
 url: https://github.com/Thietmar1/StashSources/tree/main/plugins/StashMarks
 interface: raw
 exec:
@@ -78,10 +78,6 @@ settings:
   model:
     displayName: "Lokales Vision-Modell"
     description: "Leer verwendet das voreingestellte Qwen3-VL-Modell. Alternativ einen lokal installierten Modellnamen eingeben."
-    type: STRING
-  root:
-    displayName: "Atlas Action – Stamm-Tag-ID"
-    description: "Leer sucht automatisch die Atlas-Gruppe Action. Optional die ID des übergeordneten Action-Tags eintragen."
     type: STRING
   threshold:
     displayName: "Mindestkonfidenz in Prozent"

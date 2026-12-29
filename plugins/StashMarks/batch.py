@@ -92,8 +92,9 @@ def library(conn, ids, db):
         page += 1
 
 
-def complete(state, file, duration):
-    return (state.get("phase") == "done" and state.get("fileId") == file and
+def complete(state, file, duration, tags):
+    return (state.get("root") == sm.ROOT_TAG and state.get("tags") == tags and
+            state.get("phase") == "done" and state.get("fileId") == file and
             state.get("start") == 0 and state.get("end") == duration)
 
 
@@ -112,6 +113,8 @@ def enqueue(db, root, conn, args, cfg):
         if not isinstance(args.get("ids"), list) or not args["ids"]:
             raise Problem("Zuerst Szenen auswählen.")
         ids = list(dict.fromkeys(valid_id(i) for i in args["ids"]))
+    tags = sm.group_tags(conn)
+    allowed = {t["id"] for t in tags}
     count = 0
     for scene in library(conn, ids, db):
         sid = valid_id(scene["id"])
@@ -123,11 +126,15 @@ def enqueue(db, root, conn, args, cfg):
         if old and old["status"] in ("queued","running"):
             continue
         same = old and old["file"] == file and old["duration"] == duration
-        if same and old["status"] == "done" and (scope not in ("all","selected") or old["quality"] == quality):
-            continue
-        if same and old["status"] == "done" and old["checked"] < old["total"]:
-            continue  # never discard pending reviews to change the profile
-        if scope in ("unseen","new","unmarked") and complete(sm.read(root/(sid+".json")),file,duration):
+        if same and old["status"] == "done":
+            previous = sm.read(root/"batch"/(sid+".json"))
+            if complete(previous, file, duration, tags) and (scope not in ("all","selected") or old["quality"] == quality):
+                continue
+            # Keep pending reviews when their tags are still part of the group.
+            if (previous.get("root") == sm.ROOT_TAG and old["checked"] < old["total"] and
+                    all(item["tag"] in allowed for item in previous["suggestions"])):
+                continue
+        if scope in ("unseen","new","unmarked") and complete(sm.read(root/(sid+".json")),file,duration,tags):
             continue
         changed = db.execute("""INSERT INTO items(sid,title,file,duration,quality,status,updated,unmarked)
                 VALUES(?,?,?,?,?,'queued',?,?)
@@ -165,7 +172,7 @@ def overlap(marker, tag, start, end):
             (b > start if b is not None and b > a else a >= start))
 
 
-def decide(conn, sid, state, index, action, changes=None):
+def decide(conn, sid, state, index, action, changes=None, *, names=None):
     if state.get("phase") != "done" or not 0 <= index < len(state["suggestions"]):
         raise Problem("Vorschlag nicht verfügbar.")
     key = str(index)
@@ -179,8 +186,10 @@ def decide(conn, sid, state, index, action, changes=None):
         raise Problem("Unbekannte Aktion.")
     item = changes or state["suggestions"][index]
     tag, a, b = str(item["tag"]), item["start"], item["end"]
-    names = {t["id"]: t["name"] for t in state["tags"]}
-    if (tag not in names or type(a) is not int or type(b) is not int or
+    if names is None:
+        names = {t["id"]: t["name"] for t in sm.group_tags(conn)}
+    if (state.get("root") != sm.ROOT_TAG or state["suggestions"][index]["tag"] not in names or
+            tag not in names or type(a) is not int or type(b) is not int or
             not 0 <= a < b <= state["end"]):
         raise Problem("Tag oder Zeiten ungültig.")
     scene = sm.stash(conn, """query($id:ID!){findScene(id:$id){
@@ -255,14 +264,13 @@ def process(db, root, conn, row, cfg):
         auto = sm.setting(cfg,"autoThreshold",95,100)
         args = dict(quality=row["quality"],start=0,end=info["duration"],fileId=info["fileId"])
         sm.scan(args,info,source,base,cfg,path,state,checkpoint)
-        state["tags"] = info["tags"]
-        sm.save(path,state)
         if cfg.get("autoSave") is True:
+            names = {t["id"]: t["name"] for t in sm.group_tags(conn)}
             for i, item in enumerate(state["suggestions"]):
-                if str(i) not in state.get("decisions",{}) and item["score"] >= auto:
+                if item["tag"] in names and str(i) not in state.get("decisions",{}) and item["score"] >= auto:
                     if control(db)["paused"] or not in_window(cfg):
                         break
-                    decide(conn,sid,state,i,"auto")
+                    decide(conn,sid,state,i,"auto",names=names)
                     sm.save(path,state)
         elapsed = prior + time.monotonic()-started
         with db:

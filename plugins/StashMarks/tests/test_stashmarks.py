@@ -12,31 +12,30 @@ import recognition as rec
 import stashmarks as sm
 
 TAGS = [
-    dict(id="1", name="Action", description="Made by Tag Atlas: group"),
-    dict(id="2", name="Movement", description="Made by Tag Atlas", parents=[dict(id="1")]),
-    dict(id="3", name="Running", parents=[dict(id="2"), dict(id="1")]),
+    dict(id="4200", name="Custom group"),
+    dict(id="2", name="Movement", description="Made by Tag Atlas", parents=[dict(id="4200")]),
+    dict(id="3", name="Running", parents=[dict(id="2"), dict(id="4200")]),
     dict(id="4", name="Outdoors"),
     dict(id="5", name="Walking", parents=[dict(id="2")]),
 ]
 
 
 class Recognition(unittest.TestCase):
-    def test_atlas(self):
-        root, tags = rec.atlas(TAGS)
-        self.assertEqual(root, "1")
-        self.assertEqual([x["name"] for x in tags], ["Running", "Walking"])
-        self.assertEqual(rec.atlas(TAGS, "2")[1], tags)
-        with self.assertRaises(rec.Problem):
-            rec.atlas(TAGS, "3")
-        with self.assertRaises(rec.Problem):
-            rec.atlas(TAGS + [dict(id="6", name="Action (category)", description="Made by Tag Atlas"),
-                              dict(id="7", parents=[dict(id="6")], name="Tag")])
+    def test_group_only_including_intermediate_tags_and_cycles(self):
+        extra = [dict(id="6", name="Action", description="Made by Tag Atlas"),
+                 dict(id="7", name="Other", parents=[dict(id="6")]),
+                 dict(id="8", name="Deep", parents=[dict(id="5"), dict(id="7")]),
+                 dict(id="4200", name="Custom group", parents=[dict(id="8")])]
+        self.assertEqual([x["id"] for x in rec.descendants(TAGS + extra)], ["8", "2", "3", "5"])
+        for missing in ([], extra[:2], TAGS[:1]):
+            with self.assertRaisesRegex(rec.Problem, "4200"):
+                rec.descendants(missing)
 
     def test_model(self):
-        tags = rec.atlas(TAGS)[1]
+        tags = rec.descendants(TAGS)
         model = rec.Vision("http://ollama:11434/", rec.DEFAULT_MODEL)
         with patch.object(rec, "post", return_value={"message":{"content":
-                '{"0":[{"label":2,"confidence":80}],"1":[]}'}}) as send:
+                '{"0":[{"label":3,"confidence":80}],"1":[]}'}}) as send:
             self.assertEqual(model.classify(["im1","im2"], tags), [{"5":80}, {}])
             url, payload = send.call_args.args
             self.assertEqual(url, "http://ollama:11434/api/chat")
@@ -64,13 +63,17 @@ class Recognition(unittest.TestCase):
             self.assertEqual(url, "http://127.0.0.1:9999/graphql")
             self.assertEqual(headers["Cookie"], "session=test")
             if "configuration" in body["query"]:
-                return {"data":{"configuration":{"plugins":{"StashDiscovery":{"ollama":"http://ollama"}}},
+                return {"data":{"configuration":{"plugins":{"StashDiscovery":{"ollama":"http://ollama"}, "StashMarks":{"root":"4"}}},
                                 "findScene":{"files":[dict(id="9",duration=3.1,path="/sample")]}}}
+            self.assertEqual(body["variables"]["root"], "4200")
+            self.assertIn("parents:{value:[$root],modifier:INCLUDES,depth:-1}", body["query"])
             page = body["variables"]["page"]
             return {"data":{"findTags":{"count":5,"tags":TAGS[:2] if page == 1 else TAGS[2:]}}}
         with patch.object(sm,"post",side_effect=graphql):
             info, path, base, _ = sm.catalog(dict(Scheme="http",Port=9999,
                 SessionCookie=dict(Name="session",Value="test")),"7")
+            self.assertEqual(info["root"], "4200")
+            self.assertEqual(info["tags"], rec.descendants(TAGS))
             self.assertEqual((info["duration"],info["model"],path,base), (3100,rec.DEFAULT_MODEL,"/sample","http://ollama"))
         with self.assertRaises(rec.Problem):
             sm.run(dict(args=dict(sceneId="../8"),server_connection={}))
@@ -89,7 +92,7 @@ class Recognition(unittest.TestCase):
                 dec = rec.Video(video,448)
                 dec.close()
                 self.assertTrue(base64.b64decode(dec.frame(3000)).startswith(b"\xff\xd8"))
-            info = dict(root="1",tags=rec.atlas(TAGS)[1],model=rec.DEFAULT_MODEL,duration=8000,fileId="7")
+            info = dict(root="4200",tags=rec.descendants(TAGS),model=rec.DEFAULT_MODEL,duration=8000,fileId="7")
             args = dict(mode="scan",sceneId="1",quality="middle",start=0,end=8000,fileId="7",request="abc")
             def predict(images,tags):
                 result = []
