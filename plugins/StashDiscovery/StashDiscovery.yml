@@ -1,0 +1,20 @@
+name: Stash Discovery
+description: Deutsche Szenen- und Profilsuche mit optionaler lokaler Ollama-Abfrage
+version: 0.3.0
+url: https://github.com/Thietmar1/StashSources/tree/main/plugins/StashDiscovery
+settings:
+  ollama:
+    displayName: "Ollama-Basisadresse (z. B. http://ollama:11434)"
+    type: STRING
+  model:
+    displayName: "Lokales Ollama-Modell (Standard gemma4:12b)"
+    type: STRING
+interface: raw
+exec:
+  - python3
+  - "{pluginDir}/query.py"
+ui:
+  javascript:
+    - discovery.js
+  css:
+    - discovery.css

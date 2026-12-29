@@ -1,9 +1,11 @@
-name: Test and publish StashIP-TV
+name: Test and publish StashSources
 
 on:
   push:
     branches: [main]
     paths:
+      - 'plugins/StashDiscovery/**'
+      - 'tools/package_discovery.py'
       - 'plugins/StashIP-TV/**'
       - 'plugins/FunscriptOllama/**'
       - 'plugins/intifacesyncer/**'
@@ -16,6 +18,8 @@ on:
       - 'LICENCE'
   pull_request:
     paths:
+      - 'plugins/StashDiscovery/**'
+      - 'tools/package_discovery.py'
       - 'plugins/StashIP-TV/**'
       - 'plugins/FunscriptOllama/**'
       - 'plugins/intifacesyncer/**'
@@ -135,9 +139,27 @@ jobs:
       - name: Validate Intiface Sync package and Python syntax
         run: python tools/package_intifacesyncer.py --output-dir dist --revision ci --check
 
+  test_discovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test Discovery search, UI and local Ollama integration
+        working-directory: plugins/StashDiscovery
+        run: |
+          npm install --ignore-scripts --no-save --no-audit --no-fund jsdom@26.1.0 graphql@16.11.0 yaml@2.8.2
+          node tests/ui.cjs
+          python tests/test_query.py
+
   publish:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: [test, test_funscript, test_intiface]
+    needs: [test, test_funscript, test_intiface, test_discovery]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -153,29 +175,28 @@ jobs:
         run: npm ci && npm run build
       - name: Package all plugins and shared Stash index
         run: python3 tools/package_catalog.py --output-dir dist --revision "${GITHUB_SHA::12}" --check
-      - name: Update shared source and compatible Funscript source
+      - name: Publish stable catalog and compatible sources
+        shell: bash
         run: |
-          publish_source() {
-            branch="$1"; folder="$2"; index="$3"; shift 3
-            if git ls-remote --exit-code --heads origin "refs/heads/$branch" > /dev/null; then
-              git fetch origin "refs/heads/$branch:refs/remotes/origin/$branch"
-              git worktree add "$folder" -b "publish-$branch" "origin/$branch"
-            else
-              git worktree add --detach "$folder" HEAD
-              git -C "$folder" checkout --orphan "publish-$branch"
-              git -C "$folder" rm -r --cached .
-            fi
-            cp "$index" "$folder/index.yml"
-            cp "$@" "$folder/"
-            (
-              cd "$folder"
-              git config user.name 'github-actions[bot]'
-              git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-              git add index.yml ./*.zip
-              if git diff --cached --quiet; then exit 0; fi
-              git commit -m 'Publish Stash plugin catalog'
-              git push origin "HEAD:refs/heads/$branch"
-            )
-          }
-          publish_source tvguide-iptv install-source dist/index.yml dist/StashIP-TV.zip dist/FunscriptOllama.zip dist/IntifaceSync.zip
-          publish_source funscript-ollama legacy-install-source dist/funscript/index.yml dist/FunscriptOllama.zip
+          set -euo pipefail
+          git fetch origin refs/heads/stable:refs/remotes/origin/stable refs/heads/funscript-ollama:refs/remotes/origin/funscript-ollama
+          git worktree add --detach install-source origin/stable
+          git worktree add --detach legacy-install-source origin/funscript-ollama
+          if [[ -f install-source/REVISION && "$(cat install-source/REVISION)" == "$GITHUB_SHA" ]]; then
+            echo "This source revision is already published."
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          cp dist/index.yml dist/{StashIP-TV,FunscriptOllama,IntifaceSync,StashDiscovery}.zip install-source/
+          echo "$GITHUB_SHA" > install-source/REVISION
+          git -C install-source add index.yml REVISION '*.zip'
+          git -C install-source commit -m "Publish StashSources from $GITHUB_SHA"
+          cp dist/funscript/index.yml dist/FunscriptOllama.zip legacy-install-source/
+          git -C legacy-install-source add index.yml FunscriptOllama.zip
+          if ! git -C legacy-install-source diff --cached --quiet; then
+            git -C legacy-install-source commit -m "Publish Funscript Ollama from $GITHUB_SHA"
+          fi
+          catalog=$(git -C install-source rev-parse HEAD)
+          legacy=$(git -C legacy-install-source rev-parse HEAD)
+          git push --atomic origin "$catalog:refs/heads/stable" "$catalog:refs/heads/tvguide-iptv" "$legacy:refs/heads/funscript-ollama"

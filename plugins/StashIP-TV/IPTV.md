@@ -53,7 +53,7 @@ no npm dependencies, separate checkout or systemd service are needed.
 Add this plugin source in **Settings → Plugins → Available Plugins → Add Source**:
 
 ```text
-https://raw.githubusercontent.com/Thietmar1/StashIP-TV/tvguide-iptv/index.yml
+https://raw.githubusercontent.com/Thietmar1/StashSources/stable/index.yml
 ```
 
 Refresh the source and install **StashIP-TV** (version 1.1 or newer). Existing

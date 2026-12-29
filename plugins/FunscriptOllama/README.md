@@ -156,16 +156,16 @@ bleiben bei einem anschließenden Fehler beim Aktualisieren der Stash-Tags erhal
 ## Installation über Stash
 
 Unter **Einstellungen → Plugins → Quellen** dieselbe Quelle wie für StashIP-TV
-verwenden. Der Index bietet **beide Plugins** an:
+verwenden. Der Index bietet vier einzeln installierbare Plugins an.
 
 ```text
-https://raw.githubusercontent.com/Thietmar1/StashIP-TV/tvguide-iptv/index.yml
+https://raw.githubusercontent.com/Thietmar1/StashSources/stable/index.yml
 ```
 
 Quellen aktualisieren, **Funscript Ollama** installieren und die Python-Abhängigkeiten
 wie unten beschrieben einrichten. Version 0.5.2 erscheint nach Merge und erfolgreicher
 Veröffentlichung dieses Updates. Die bisherige separate Quelle
-`https://raw.githubusercontent.com/Thietmar1/StashIP-TV/funscript-ollama/index.yml`
+`https://raw.githubusercontent.com/Thietmar1/StashSources/funscript-ollama/index.yml`
 wird aus Kompatibilitätsgründen weiter aktualisiert. Bereits installierte Plugins
 müssen beim Wechsel der Quelle nicht deinstalliert werden; die ID bleibt gleich.
 Alternativ das ZIP nach `<Stash-Konfiguration>/plugins/FunscriptOllama/` entpacken

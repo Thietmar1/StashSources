@@ -21,11 +21,7 @@ def package(output_dir, revision, check=False):
     archive = output_dir / 'StashIP-TV.zip'
     with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED) as bundle:
         for name in FILES:
-            if name == 'README.md':
-                readme = (ROOT / name).read_text(encoding='utf-8').replace('](plugins/StashIP-TV/', '](')
-                bundle.writestr(name, readme)
-            else:
-                bundle.write(plugin / name, name)
+            bundle.write(plugin / name, name)
         bundle.write(ROOT / 'LICENCE', 'LICENCE')
     checksum = hashlib.sha256(archive.read_bytes()).hexdigest()
     date = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S')

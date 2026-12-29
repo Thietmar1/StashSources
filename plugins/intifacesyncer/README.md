@@ -13,7 +13,7 @@ Install **Intiface Sync** in Stash under **Settings > Plugins > Available Plugin
 Add this source if it is not already configured, then refresh its packages:
 
 ```text
-https://raw.githubusercontent.com/Thietmar1/StashIP-TV/tvguide-iptv/index.yml
+https://raw.githubusercontent.com/Thietmar1/StashSources/stable/index.yml
 ```
 
 The package includes the Python backend and browser script. Python 3 with pip
