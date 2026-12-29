@@ -21,7 +21,7 @@ Vier unabhängig installierbare Plugins für [Stash](https://stashapp.cc/). Eine
 | [StashIP-TV](plugins/StashIP-TV/) | Live-Kanäle, M3U und XMLTV für externe Player | Node.js ab 20 und FFmpeg |
 | [Stash Discovery](plugins/StashDiscovery/) | Szenen nach Tags, Besetzung, Figur und Studio suchen | Für die KI-Suche Python ab 3.9 und ein erreichbarer Ollama-Dienst |
 | [StashMarks](plugins/StashMarks/) | Szenen im Hintergrund analysieren und Action-Marker zentral prüfen | Python 3.9+ mit SQLite, FFmpeg oder OpenCV, Atlas-Tag-Baum und lokales Ollama mit Vision-Modell |
-| [Funscript Ollama](plugins/FunscriptOllama/) | Bewegungsanalyse und Funscript-Erstellung | Python, [Abhängigkeiten](plugins/FunscriptOllama/requirements.txt) und je nach Modus ein Modell oder CLI |
+| [Funscript Ollama](plugins/FunscriptOllama/) | Bewegungsanalyse und Funscript-Erstellung für eine einzelne Szene oder alle markierten Szenen | Python, [Abhängigkeiten](plugins/FunscriptOllama/requirements.txt) und je nach Modus ein Modell oder CLI |
 
 Bei Docker müssen die Laufzeitabhängigkeiten im Stash-Container verfügbar sein. Die Installation über den Paketmanager erfordert keinen lokalen Build. Die verlinkten Anleitungen beschreiben die Einrichtung pro Plugin.
 

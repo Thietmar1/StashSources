@@ -25,7 +25,7 @@ from urllib.parse import urlsplit, urlunsplit
 from urllib.request import Request, urlopen
 
 PLUGIN_ID = "FunscriptOllama"
-VERSION = "0.6.0"
+VERSION = "0.7.0"
 DEFAULTS = {
     "ai_provider": "ollama", "codex_path": "codex", "antigravity_path": "agy",
     "codex_model": "", "antigravity_model": "", "cli_account_dir": "",
@@ -749,18 +749,27 @@ def import_existing(stash, settings, log, all_scenes=False):
     return result
 
 
-def process_queue(stash, settings, log):
+def process_queue(stash, settings, log, *, scene_id=None):
     from chapters import load_script, export_chapters
     from cli_vision import ProviderUnavailableError
     ollama = None  # A recovery/existing sidecar needs no AI connection.
     queue = SceneQueue(stash, settings)
-    scenes = queue.scenes()
+    if scene_id is None:
+        scenes = queue.scenes()
+        log.info(f"Queued scenes: {len(scenes)}; processing sequentially")
+        log.info("Step OK: Queue snapshot loaded")
+    else:
+        scenes = [{"id": scene_id}]
+        log.info(f"Processing only scene {scene_id}")
     summary = {"created": 0, "skipped": 0, "failed": 0}
-    log.info(f"Queued scenes: {len(scenes)}; processing sequentially")
-    log.info("Step OK: Queue snapshot loaded")
     for i, scene in enumerate(scenes):
         try:
-            scene = stash.find_scene(scene["id"], fragment="id files { path } tags { id name }") or scene
+            details = stash.find_scene(scene["id"], fragment="id files { path } tags { id name }")
+            if not details or str(details["id"]) != str(scene["id"]):
+                summary["failed"] += 1
+                log.error(f"Scene {scene['id']}: scene not found or ID mismatch")
+                continue
+            scene = details
             files = scene.get("files") or []
             if len(files) != 1 or not files[0].get("path"):
                 raise ValueError("Exactly one local video file per scene is supported")
@@ -775,7 +784,7 @@ def process_queue(stash, settings, log):
                 secondary_scripts(path, existing, settings, log)
                 marker_steps(stash, scene["id"], existing, settings, log)
                 summary["skipped"] += 1
-                log.info(f"Scene {scene['id']}: existing script preserved; queue tag retained")
+                log.info(f"Scene {scene['id']}: existing script preserved; tags unchanged")
                 continue
             pending = output.with_name("." + output.name + ".pending.json")
             vr = vr_scene(scene, settings)
@@ -821,7 +830,7 @@ def process_queue(stash, settings, log):
             if not auth_failed:
                 try:
                     queue.status(scene["id"], False)
-                    log.info(f"Scene {scene['id']}: Error status saved; queue tag retained")
+                    log.info(f"Scene {scene['id']}: Error status saved; any queue tag retained")
                 except Exception as tag_exc:
                     auth_failed = is_stash_auth_error(tag_exc)
                     log.error(f"Could not update error tag: {tag_exc}")
@@ -844,7 +853,10 @@ def run(payload, stash_factory=None, log=None):
     stash = (connect_stash(payload["server_connection"], log) if stash_factory is None else
              stash_factory(payload["server_connection"]))
     log.info(f"Step OK: Stash client initialized; Funscript Ollama {VERSION}")
-    mode = payload.get("args", {}).get("mode", "process_scenes")
+    args = payload.get("args", {})
+    mode = args.get("mode", "process_scenes")
+    if "scene_id" in args and mode != "process_scene":
+        raise ValueError("scene_id requires mode process_scene")
     if mode == "apply_recommended":
         # configure_plugin merges these selected keys with the current plugin
         # settings. Credentials, tag names and marker preferences remain intact.
@@ -873,9 +885,15 @@ def run(payload, stash_factory=None, log=None):
         log.info(f"Step OK: {test_settings['ai_provider']} synthetic image request and region validation completed")
         return {"output": "Ollama connection and vision request OK" if mode == "test_connection" else
                 f"{settings['ai_provider']} account connection and vision request OK"}
-    if mode != "process_scenes":
+    if mode == "process_scene":
+        scene_id = str(args.get("scene_id", ""))
+        if not re.fullmatch(r"[1-9][0-9]*", scene_id):
+            raise ValueError("process_scene requires a positive integer scene_id")
+        result = process_queue(stash, settings, log, scene_id=scene_id)
+    elif mode == "process_scenes":
+        result = process_queue(stash, settings, log)
+    else:
         raise ValueError(f"Unknown task mode: {mode}")
-    result = process_queue(stash, settings, log)
     text = f"Created: {result['created']}; skipped: {result['skipped']}; failed: {result['failed']}"
     log.info(text)
     return {"output": text, "error": "Some scenes failed; inspect task log" if result["failed"] else None}

@@ -357,6 +357,65 @@ class MotionTests(unittest.TestCase):
             self.assertFalse(path.with_suffix(".funscript").exists())
 
 
+class SingleSceneTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.video = Path(temp.name) / "selected.mp4"
+        self.video.write_bytes(b"fixture")
+        self.output = self.video.with_suffix(".funscript")
+        self.queued = {"id": "7", "files": [], "tags": [{"id": "1"}]}
+        self.stash = FakeStash([self.queued, {"id": "42", "files": [{"path": str(self.video)}],
+                                              "tags": [{"id": "2"}]}])
+        self.log = FakeLog()
+
+    def submit(self, **args):
+        with patch.object(self.stash, "find_scenes") as scan:
+            try:
+                return plugin.run({"server_connection": {}, "args": args}, lambda _: self.stash, self.log)
+            finally:
+                scan.assert_not_called()
+                self.assertEqual(self.stash.scene_data["7"], self.queued)
+
+    def test_untagged_scene_then_repeat_preserves_script(self):
+        script = {"actions": [{"at": 0, "pos": 30}, {"at": 1000, "pos": 70}]}
+        with patch.object(plugin, "vision_client") as client, \
+             patch.object(plugin, "analyze_video", return_value=script) as analyze:
+            first = self.submit(mode="process_scene", scene_id="42")
+            self.assertIsNone(first["error"])
+            self.assertIn("Created: 1", first["output"])
+            original = self.output.read_bytes()
+            second = self.submit(mode="process_scene", scene_id=42)
+            self.assertIn("skipped: 1", second["output"])
+            self.assertEqual(self.output.read_bytes(), original)
+            client.assert_called_once()
+            analyze.assert_called_once()
+            self.assertEqual(analyze.call_args.args[0], self.video)
+        self.assertEqual(self.stash.scene_data["42"]["tags"],
+                         [{"id": "2"}, self.stash.tags["FunscriptOllama_Complete"]])
+        self.assertEqual(self.log.progresses[-1], 1)
+
+    def test_invalid_selection_never_falls_back_to_queue(self):
+        with patch.object(self.stash, "find_scene") as lookup:
+            for value in (None, True, 0, -1, 1.5, "", "7,42", "all"):
+                with self.subTest(value=value), self.assertRaisesRegex(ValueError, "scene_id"):
+                    self.submit(mode="process_scene", scene_id=value)
+            with self.assertRaisesRegex(ValueError, "scene_id"):
+                self.submit(mode="process_scene")
+            with self.assertRaisesRegex(ValueError, "scene_id"):
+                self.submit(scene_id="42")
+            lookup.assert_not_called()
+
+    def test_missing_scene_and_missing_video(self):
+        with patch.object(self.stash, "update_scene") as update:
+            self.assertTrue(self.submit(mode="process_scene", scene_id="99")["error"])
+            update.assert_not_called()
+        self.video.unlink()
+        self.assertTrue(self.submit(mode="process_scene", scene_id="42")["error"])
+        self.assertEqual(self.stash.scene_data["42"]["tags"],
+                         [{"id": "2"}, self.stash.tags["FunscriptOllama_Error"]])
+
+
 class FilesAndQueueTests(unittest.TestCase):
     def test_step_logs_distinguish_saved_file_from_completed_scene_after_failure(self):
         for failure in (None, "publication", "tags"):

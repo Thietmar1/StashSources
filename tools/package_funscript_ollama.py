@@ -7,7 +7,7 @@ import re
 import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-FILES = ["FunscriptOllama.yml", "funscript_ollama.py", "cli_vision.py", "haven_motion.py", "chapters.py",
+FILES = ["FunscriptOllama.yml", "scene.js", "funscript_ollama.py", "cli_vision.py", "haven_motion.py", "chapters.py",
          "requirements.txt", "recommended-settings.json", "README.md", "CLI-SETUP.md", "THIRD-PARTY-NOTICES.md"]
 
 

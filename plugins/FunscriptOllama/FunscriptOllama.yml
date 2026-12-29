@@ -1,11 +1,14 @@
 name: Funscript Ollama
 description: Experimental Ollama, ChatGPT CLI or Antigravity CLI vision with Haven motion analysis, VR/POV, extra axes and chapter markers.
-version: "0.6.0"
+version: "0.7.0"
 url: https://github.com/Thietmar1/StashSources/tree/main/plugins/FunscriptOllama
 exec:
   - python
   - "{pluginDir}/funscript_ollama.py"
 interface: raw
+ui:
+  javascript:
+    - scene.js
 tasks:
   - name: Test Selected AI Provider
     description: Test the selected provider with two synthetic images. ChatGPT/Antigravity use the installed official CLI and an existing account login, without API keys.

@@ -1,4 +1,4 @@
-# Funscript Ollama (Prototyp 0.6.0)
+# Funscript Ollama (Prototyp 0.7.0)
 
 Eigenständiges Stash-Plugin, inspiriert vom Tag-Ablauf von
 [FunscriptHaven](https://github.com/stashapp/CommunityScripts/tree/main/plugins/FunscriptHaven).
@@ -43,7 +43,8 @@ Stash-Installationen ohne Anmeldeschutz benötigen keinen API-Schlüssel.
 Nach abgeschlossener Analyse wird das Ergebnis **vor dem Kapitelabruf** atomar
 neben dem Video als `.<Videoname>.funscript.pending.json` gesichert. Scheitert der
 Kapitelabruf oder das Veröffentlichen der Hauptdatei, bleibt diese Datei erhalten.
-Nach Beheben des Fehlers **Process Tagged Scenes** erneut ausführen: Eine passende
+Nach Beheben des Fehlers auf der Szene erneut **Funscript erstellen** wählen
+oder für markierte Szenen **Process Tagged Scenes** ausführen. Eine passende
 Wiederaufnahmedatei ersetzt die erneute Video-/KI-Analyse. Dies funktioniert auch,
 wenn der KI-Anbieter inzwischen nicht verfügbar ist. Nach erfolgreichem Speichern
 der Hauptdatei wird die Wiederaufnahmedatei entfernt. Spätere Fehler bei Markern
@@ -266,16 +267,24 @@ erreichbar sein; interaktiv verbundene Laufwerksbuchstaben gelten dort oft nicht
 3. Die Aufgabe **Test Ollama Connection** ausführen. Sie prüft das Modell und
    schickt ausschließlich zwei künstliche Testbilder. Eine erfolgreiche
    Verbindung ist noch kein Qualitätsnachweis für echte Videos.
-4. Einer kurzen Testszene den Tag **FunscriptOllama_Process** geben.
-5. **Process Tagged Scenes** ausführen; Fortschritt und Fehler stehen im
-   Stash-Aufgabenprotokoll. Es gibt keinen Hintergrunddienst.
+4. Wähle einen der beiden Wege.
+   - **Einzelne Szene** (ab 0.7.0) – Öffne die Szene in Stash, klicke im Reiter
+     **Details** auf **Funscript erstellen** und bestätige die angezeigte Szenen-ID.
+     Stash reiht nur diese Szene als Hintergrundaufgabe ein. Sie braucht keinen
+     Queue-Tag. Andere markierte Szenen bleiben unberührt. Falls der Button nach
+     einem Update fehlt, lade die Plugins und die Browserseite neu.
+   - **Mehrere Szenen** – Gib den gewünschten Szenen den Tag
+     **FunscriptOllama_Process** und starte **Process Tagged Scenes**.
+5. Unter **Aufgaben** kannst du den Fortschritt und mögliche Fehler prüfen.
+   Die Auftragsnummer beim Einzelstart bestätigt die Aufnahme in die Warteschlange.
 6. Die Ausgabe liegt neben dem Video, zum Beispiel `Beispiel.mp4` →
    `Beispiel.funscript`. Stashs Scan des betroffenen Medienordners erneut
    ausführen, falls die Datei dort noch nicht erkannt wird.
 
-Erfolg entfernt den Queue-Tag und einen früheren Fehler-Tag und setzt
-**FunscriptOllama_Complete**. Fehler lassen den Queue-Tag für einen erneuten
-Versuch stehen und setzen **FunscriptOllama_Error**. Andere Tags bleiben erhalten.
+Beide Wege nutzen dieselben Einstellungen. Erfolg entfernt einen vorhandenen
+Queue-Tag und einen früheren Fehler-Tag und setzt **FunscriptOllama_Complete**.
+Fehler lassen einen vorhandenen Queue-Tag stehen und setzen **FunscriptOllama_Error**.
+Andere Tags bleiben erhalten.
 Die Bewegung vorhandener Skripte wird übersprungen; ihr Queue-Tag bleibt stehen.
 Kapitel können dabei importiert und fehlende Zusatzachsen ergänzt werden.
 **Overwrite Existing Funscript** ist standardmäßig aus. Bei aktiviertem
@@ -536,10 +545,9 @@ Bei großen Warteschlangen hält das Plugin nur die Szenen-IDs als Snapshot;
 Dateipfade und Tags werden jeweils für die nächste Szene abgefragt.
 Nach jeder Szene werden auch zyklische Referenzen auf Bildpuffer freigegeben.
 
-Zum Eingrenzen zuerst eine kurze einzelne Szene verarbeiten. Wenn bereits viele
-Szenen markiert sind, vorübergehend einen separaten **Queue Tag** wie
-`FunscriptOllama_Test` konfigurieren und nur der Testszene geben. Die ursprünglichen
-Queue-Tags bleiben dadurch erhalten. Während des Tests im Stash-LXC beobachten:
+Zum Eingrenzen zuerst eine kurze Szene öffnen und unter **Details** auf
+**Funscript erstellen** klicken. Die Queue-Einstellungen können bleiben, wie sie
+sind. Während des Tests im Stash-LXC die Auslastung beobachten.
 
 ```bash
 docker stats stash
