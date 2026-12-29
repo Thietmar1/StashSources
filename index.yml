@@ -14,14 +14,6 @@
   date: "2026-12-29 10:34:21"
   path: FunscriptOllama.zip
   sha256: 770631a6d06c1dfb580a34aea49f566708bd58b63df9d9785955cd59390d0fc7
-- id: IntifaceSync
-  name: Intiface Sync
-  metadata:
-    description: Funscript synchronization with Intiface Central, Buttplug.io and The Handy, including vibrating devices.
-  version: "1.51-vibe-a59e529789d4"
-  date: "2026-12-29 10:34:21"
-  path: IntifaceSync.zip
-  sha256: c9eba7838eee205274975be6583dd470b81e42b7bf0a7d6038293df37bcf713c
 - id: StashDiscovery
   name: Stash Discovery
   metadata:
