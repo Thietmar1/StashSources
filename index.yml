@@ -2,7 +2,7 @@
   name: Funscript Ollama
   metadata:
     description: Ollama or account-based ChatGPT/Antigravity CLI vision with Haven motion, VR, extra axes and chapters.
-  version: "0.6.0-5dd1c2a339f4"
-  date: "2026-12-29 14:45:38"
+  version: "0.6.0-af06b4c81fc8"
+  date: "2026-12-29 14:57:15"
   path: FunscriptOllama.zip
-  sha256: cafc8d559de59589ef3e48fc679a774e2213eb1a2b27f40a1d31755a5d31d100
+  sha256: 48747d22ae988579cdaba701c34fb44c3be26d5cdbfd79ec078ee3ab2a2bc2b5
