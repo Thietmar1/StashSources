@@ -2,31 +2,31 @@
   name: StashIP-TV
   metadata:
     description: StashIP-TV live channels and EPG for Jellyfin, Stashy, Plex and Emby.
-  version: "1.5.2-af06b4c81fc8"
-  date: "2026-12-29 14:57:15"
+  version: "1.5.2-d50a2e3783bb"
+  date: "2026-12-29 15:55:46"
   path: StashIP-TV.zip
-  sha256: 0fc925fd3464e5c501337041017801e7e641dc1ed54f11aab50bd14f1da63b6e
+  sha256: 0804a60436e14a8ff3b6d3c5c9c7fdb1e9482017a0b7fd9ce5f7a0bde457fae8
 - id: FunscriptOllama
   name: Funscript Ollama
   metadata:
     description: Ollama or account-based ChatGPT/Antigravity CLI vision with Haven motion, VR, extra axes and chapters.
-  version: "0.6.0-af06b4c81fc8"
-  date: "2026-12-29 14:57:15"
+  version: "0.7.0-d50a2e3783bb"
+  date: "2026-12-29 15:55:46"
   path: FunscriptOllama.zip
-  sha256: 48747d22ae988579cdaba701c34fb44c3be26d5cdbfd79ec078ee3ab2a2bc2b5
+  sha256: acc56d3b1f3cbdc16bb2b838d012a439d4dbed3598fbb422f9a61ada1606258a
 - id: StashDiscovery
   name: Stash Discovery
   metadata:
     description: Deutsche Szenen- und Profilsuche mit optionaler lokaler Ollama-Abfrage
-  version: "0.3.0-af06b4c81fc8"
-  date: "2026-12-29 14:57:15"
+  version: "0.3.0-d50a2e3783bb"
+  date: "2026-12-29 15:55:46"
   path: StashDiscovery.zip
-  sha256: 5e77926db5670c6e028bb5a8b7ff3a177f64dbbb1c3f35aaccd305dee74f4cbe
+  sha256: 460ae7316612a486d674e0f0babfc53bb0f9c3b578e1e4ff2bdd13c8f95b6d55
 - id: StashMarks
   name: StashMarks
   metadata:
     description: Atlas-Markervorschläge für ganze Szenen mit Hintergrundwarteschlange und zentraler Prüfung
-  version: "0.3.0-af06b4c81fc8"
-  date: "2026-12-29 14:57:15"
+  version: "0.3.0-d50a2e3783bb"
+  date: "2026-12-29 15:55:46"
   path: StashMarks.zip
-  sha256: 3c032be339349160dee3806c21ed226040abee79ad10c69e214c6b3715d4da90
+  sha256: 041d0f826434e017321c2868b16ea70eca03f180e6e5283cbccd19e9ef23e56a
