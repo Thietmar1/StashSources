@@ -14,17 +14,29 @@ const d = w.document;
 const one = s => d.querySelector(s);
 const button = name => [...d.querySelectorAll("button")].find(b => b.textContent === name);
 const tick = () => new Promise(resolve => setImmediate(resolve));
+const patched = {};
+w.PluginApi = {
+  React:{Fragment:"fragment",createElement:(type,props,...children)=>({type,props,children})},
+  patch:{before:(key,fn)=>patched[key]=fn,after:(key,fn)=>patched[key]=fn}
+};
 w.HTMLDialogElement.prototype.showModal = function(){ this.open = true; };
 w.HTMLDialogElement.prototype.close = function(){ this.open = false; };
 let task;
-const saved = [];
+const saved = [], decisions = [];
+w.confirm=()=>true;
 const markers = [{primary_tag:{id:"2"}, seconds:5, end_seconds:null}];
 w.fetch = async (url, opts) => {
   assert.equal(url, "/graphql");
   const {query, variables:v} = JSON.parse(opts.body);
   parse(query);
   let data;
-  if (v.args?.mode === "catalog") data = {runPluginOperation:{state:{}, root:"12", duration:80000,
+  if (v.args?.mode === "overview") data={runPluginOperation:{rows:[{sid:"7",title:"Test",quality:"low",
+    status:"done",checked:0,total:2}],counts:{done:1},count:1,pending:2,allowed:true,quality:"low"}};
+  else if (v.args?.mode === "enqueue") {task=v.args;data={runPluginTask:"4"};}
+  else if (v.args?.mode === "decision") {decisions.push(v.args);data={runPluginOperation:{ok:true}};}
+  else if (v.args?.mode === "catalog") data = {runPluginOperation:{state:{}, root:"12", duration:80000,
+      batch:{phase:"done",request:"batch1",fileId:"4",root:"12",frames:12,
+        suggestions:[{tag:"1",start:0,end:7000,score:72},{tag:"2",start:7000,end:11000,score:89}]},
       tags:[{id:"1",name:"Walking"},{id:"2",name:"Running"}], model:"demo", configured:true, fileId:"4"}};
   else if (v.args?.mode === "scan") {
     task = v.args;
@@ -43,7 +55,7 @@ async function test() {
   w.eval(read(manifest.ui.javascript[0]));
   button("StashMarks").click();
   await tick();
-  const quality = one(".sm-controls select");
+  const quality = one("dialog:not(.sm-dashboard) .sm-controls select");
   assert.deepEqual([...quality.options].map(o=>o.value),["low","middle","high"]);
   assert.equal(quality.value,"middle");
   quality.value = "high";
@@ -64,7 +76,7 @@ async function test() {
   a.value="2.125";
   button("Speichern").click();
   await tick();
-  assert.match(one("small").textContent,/bereits/);
+  assert.match(one(".sm-row small").textContent,/bereits/);
   assert.equal(saved.length,0);
   markers[0].seconds=1;
   markers[0].end_seconds=4;
@@ -79,6 +91,33 @@ async function test() {
   button("Speichern").click();
   await tick();
   assert.deepEqual(saved,[{scene_id:"7",primary_tag_id:"2",title:"Running",seconds:4.25,end_seconds:6.5}]);
+  button("Stapel prüfen").click();
+  button("Verwerfen").click();
+  await tick();
+  one('[aria-label="Markerende"]').value="10.5";
+  button("Speichern").click();
+  await tick();
+  assert.equal(decisions.length,2);
+  assert.equal(decisions[0].action,"reject");
+  assert.equal(decisions[1].changes.end,10500);
+  assert.equal(decisions[1].request,"batch1");
+  button("Warteschlange").click();
+  await tick();
+  assert.equal(one(".sm-line a").pathname,"/scenes/7");
+  assert.equal(one(".sm-line a").search,"?stashmarks=review");
+  button("Einreihen").click();
+  await tick();
+  assert.deepEqual(task,{mode:"enqueue",scope:"unseen",quality:"low",limit:5});
+  assert.equal(patched["MainNavBar.MenuItems"]({children:"items"})[0].children.children[0],"items");
+  assert.equal(patched.SceneList({selectedIds:new Set()},undefined,"original"),"original");
+  const selection=patched.SceneList({selectedIds:new Set(["7","8"])},undefined,"original");
+  assert.equal(selection.children[1],"original");
+  selection.children[0].props.onClick();
+  await tick();
+  button("Einreihen").click();
+  await tick();
+  assert.deepEqual(task.ids,["7","8"]);
+  assert.equal(task.scope,"selected");
   console.log("StashMarks review, preview, corrections and duplicate checks passed");
 }
 test().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>w.close());

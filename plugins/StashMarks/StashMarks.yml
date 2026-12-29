@@ -1,6 +1,6 @@
 name: StashMarks
 description: Lokale Markervorschläge mit Atlas-Action-Tags, Start- und Endzeit zur Prüfung.
-version: "0.1.0"
+version: "0.2.0"
 url: https://github.com/Thietmar1/StashSources/tree/main/plugins/StashMarks
 interface: raw
 exec:
@@ -11,7 +11,58 @@ ui:
     - stashmarks.js
   css:
     - stashmarks.css
+tasks:
+  - name: "StashMarks – Alle Szenen"
+    description: "Ganze Szenen einreihen. Offene Prüfungen bleiben erhalten."
+    defaultArgs:
+      mode: enqueue
+      scope: all
+  - name: "StashMarks – Ohne Marker"
+    defaultArgs:
+      mode: enqueue
+      scope: unmarked
+  - name: "StashMarks – Noch nicht analysiert"
+    defaultArgs:
+      mode: enqueue
+      scope: unseen
+  - name: "StashMarks – Pausieren"
+    defaultArgs:
+      mode: pause
+  - name: "StashMarks – Fortsetzen"
+    defaultArgs:
+      mode: resume
+hooks:
+  - name: "StashMarks – Neue Szene"
+    triggeredBy:
+      - Scene.Create.Post
 settings:
+  batchQuality:
+    displayName: "Stapelqualität für Aufgaben und neue Szenen"
+    description: "low (Vorgabe), middle oder high"
+    type: STRING
+  batchThreshold:
+    displayName: "Mindestkonfidenz im Stapel (%)"
+    description: "Standard 65, Bereich 0 bis 100."
+    type: NUMBER
+  batchLimit:
+    displayName: "Maximale Szenen pro Einreihen"
+    description: "0 oder leer für alle passenden Szenen bei Stash-Aufgaben. Im Dialog ist das Testlimit 5 voreingestellt."
+    type: NUMBER
+  window:
+    displayName: "Zeitfenster für den Stapel (Serverzeit)"
+    description: "Leer für ganztägig. Beispiel 00:00-08:00. Für Betrieb ohne Browser zum Fensterbeginn siehe Anleitung."
+    type: STRING
+  autoNew:
+    displayName: "Neu angelegte Szenen automatisch einreihen"
+    type: BOOLEAN
+  autoSave:
+    displayName: "Stapelmarker automatisch speichern"
+    description: "Standard aus. Bei Aktivierung werden passende neue Stapeltreffer ohne Prüfung in Stash gespeichert."
+    type: BOOLEAN
+  autoThreshold:
+    displayName: "Automatisch speichern ab (%)"
+    description: "Standard 95. Nur wirksam, wenn das automatische Speichern aktiv ist."
+    type: NUMBER
   ollama:
     displayName: "Lokale Ollama-Basisadresse"
     description: "Beispiel http://ollama:11434 ohne API-Pfad. Leer übernimmt die Adresse aus Stash Discovery."

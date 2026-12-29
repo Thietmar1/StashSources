@@ -26,3 +26,15 @@
 .sm-review small:empty { display:none; }
 .sm-review button:disabled { opacity:.55; cursor:default; }
 .sm-launch:hover, .sm-review button:enabled:hover { filter:brightness(1.25); }
+.sm-launch.sm-queue { left:10rem; }
+.sm-review [hidden] { display:none !important; }
+.sm-dashboard .sm-line { display:grid; grid-template-columns:minmax(0,1fr) 5rem 9rem 8rem;
+  padding:.8rem .2rem; gap:.7rem; border-top:1px solid #425769; align-items:center; }
+.sm-dashboard .sm-line a { color:#80e7d5; overflow-wrap:anywhere; }
+.sm-dashboard .sm-line small { grid-column:1/-1; }
+.sm-dashboard .sm-controls { margin:.75rem 0; align-items:flex-end; }
+.sm-dashboard .sm-controls span { padding:.55rem .15rem; }
+@media(max-width:650px) {
+  .sm-dashboard .sm-line { grid-template-columns:repeat(3,1fr); font-size:.9rem; }
+  .sm-dashboard .sm-line a { grid-column:1/-1; }
+}

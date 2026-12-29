@@ -1,5 +1,6 @@
 """Stash raw operation for catalog/status, queued task for local analysis."""
 import hashlib
+import contextlib
 import json
 import math
 import os
@@ -100,7 +101,7 @@ def public(state):
     return {k: v for k, v in state.items() if k not in ("samples", "key")}
 
 
-def scan(args, info, source, base, cfg, path, state):
+def scan(args, info, source, base, cfg, path, state, checkpoint=None):
     profile = args.get("quality")
     if profile not in PROFILES:
         raise Problem("Unbekannte Qualitätsstufe.")
@@ -134,6 +135,8 @@ def scan(args, info, source, base, cfg, path, state):
         state.update(phase=phase, total=len(points), completed=len(points)-len(pending))
         save(path, state)
         for i in range(0, len(pending), 3):
+            if checkpoint:
+                checkpoint(state, offset + weight*state["completed"]/len(points))
             times = pending[i:i+3]
             frames = [decoder.frame(max(start, min(t, end-100))) for t in times]
             hits = [{} for _ in frames]
@@ -156,6 +159,8 @@ def scan(args, info, source, base, cfg, path, state):
         used = {t: samples[t] for t in coarse+extra}
         suggestions = intervals(used, start, end, threshold, gap, minimum)
         state.update(phase="done", suggestions=suggestions, frames=len(used))
+        if old.get("suggestions") == suggestions and old.get("key") == key:
+            state["decisions"] = old.get("decisions", {})
         save(path, state)
         print("\x01p\x021.0", file=sys.stderr, flush=True)
     finally:
@@ -174,28 +179,43 @@ def message(error):
     return f"Scan fehlgeschlagen ({type(error).__name__}). Einstellungen und Modellantwort prüfen."
 
 
+@contextlib.contextmanager
+def locked(path):
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with path.open("a+b") as lock:
+        try:
+            if os.name == "posix":
+                import fcntl
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            else:
+                import msvcrt
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        except OSError as err:
+            raise Problem("StashMarks ist gerade beschäftigt. Bitte erneut versuchen.") from err
+        yield
+
+
 def run(data):
     args, connection = data["args"], data["server_connection"]
-    sid = str(args.get("sceneId", ""))
-    if not re.fullmatch(r"[1-9][0-9]{0,18}", sid):
+    if "sceneId" in args and not re.fullmatch(r"[1-9][0-9]{0,18}", str(args["sceneId"])):
         raise Problem("Ungültige Szenen-ID.")
-    path = Path(connection["Dir"]) / "stashmarks" / (sid + ".json")
+    root = Path(connection["Dir"]) / "stashmarks"
     mode = args.get("mode")
+    if mode not in ("scan", "status", "catalog"):
+        import batch
+        return batch.handle(root, connection, args)
+    sid = str(args.get("sceneId", ""))
+    if not sid:
+        raise Problem("Ungültige Szenen-ID.")
+    path = root / (sid + ".json")
     if mode == "status":
         return public(read(path))
     if mode == "catalog":
         info, *_ = catalog(connection, sid)
-        return dict(info, state=public(read(path)))
-    if mode != "scan":
-        raise Problem("Unbekannte Operation.")
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    with path.with_suffix(".lock").open("a+b") as lock:
-        if os.name == "posix":
-            import fcntl
-            try:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError as err:
-                raise Problem("Für diese Szene läuft bereits ein Scan.") from err
+        batch_path = root / "batch" / path.name
+        return dict(info, state=public(read(path)), batch=public(read(batch_path)))
+    with locked(root / "analysis.lock"):
         state = {"request": str(args.get("request", ""))[:64]}
         try:
             scan(args, *catalog(connection, sid), path, state)
@@ -214,6 +234,6 @@ if __name__ == "__main__":
         result = {"output": run(inp)}
     except Exception as exc:
         result = {"output": {"problem": message(exc)}}
-        if globals().get("inp", {}).get("args", {}).get("mode") == "scan":
+        if globals().get("inp", {}).get("args", {}).get("mode") in ("scan", "work", "enqueue", "resume"):
             result["error"] = message(exc)
     print(json.dumps(result))

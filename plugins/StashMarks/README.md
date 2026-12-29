@@ -1,6 +1,6 @@
 # StashMarks
 
-StashMarks schlägt in einer geöffneten Stash-Szene Marker vor. Jeder Vorschlag enthält ein Action-Tag aus deinem Atlas-Baum, einen Start und ein Ende. Du kannst alle drei Angaben vor dem Speichern korrigieren. Vorhandene Marker und Tags werden weder geändert noch gelöscht.
+StashMarks analysiert ganze Szenen im Hintergrund oder prüft einzelne Ausschnitte. Jeder Vorschlag enthält ein Action-Tag aus deinem Atlas-Baum, einen Start und ein Ende. Du kannst alle drei Angaben vor dem Speichern korrigieren. Vorhandene Marker und Tags werden weder geändert noch gelöscht.
 
 ## Einrichtung
 
@@ -9,7 +9,58 @@ StashMarks schlägt in einer geöffneten Stash-Szene Marker vor. Jeder Vorschlag
 3. Speichere die Gruppierung aus [Tag Atlas](https://gitlab.com/allisless0/stash-plugins/-/tree/main/plugins/TagAtlas) als Tag-Hierarchie in Stash. Die automatische Suche bevorzugt von Atlas angelegte Gruppen namens **Action** oder **Action (category)**. Sie durchsucht alle Untergruppen und überspringt die von Atlas markierten Ordnertags. Ohne Atlas-Beschreibungen werden nur Blätter angeboten. Bei mehreren möglichen Wurzeln oder einer abweichenden Bezeichnung trage bei **Atlas Action – Stamm-Tag-ID** die ID der übergeordneten Gruppe ein. Die ID eines einzelnen Tags reicht dafür nicht.
 4. Öffne **Einstellungen → Plugins → StashMarks**. Trage die aus dem Stash-Container erreichbare lokale Ollama-Basisadresse ein, etwa `http://ollama:11434`. Ohne Eintrag wird die Adresse aus Stash Discovery übernommen, sofern vorhanden. Das leere Modellfeld verwendet die in [recognition.py](recognition.py) eingestellte Qwen3-VL-Variante. Für Gemma 4 kannst du beispielsweise `gemma4:12b` eintragen. Das Vision-Modell muss lokal in Ollama installiert sein und strukturierte Antworten unterstützen. Nach Änderungen die Szenenseite neu laden.
 
-## Erster Scan
+## Hintergrundanalyse und Prüfung
+
+1. Öffne **StashMarks** in der Hauptnavigation. In der Einzelansicht führt **Warteschlange** zum selben Dialog.
+2. Lass beim ersten Versuch **Noch nicht analysiert**, **Low / Fast** und **Limit 5** stehen. Mit **Einreihen** startest du fünf ganze Szenen, sofern genügend passende Szenen vorhanden sind. Mit Limit **0** entfällt die Begrenzung für diesen Auftrag.
+3. Schließe das Fenster oder den Browser. Stash führt die laufende Warteschlange selbstständig fort. Das Einlesen der Auswahl läuft als eigene Stash-Aufgabe. Die Übersicht aktualisiert sich alle zehn Sekunden.
+4. Öffne später die Ansicht **Offene Vorschläge** und klicke auf einen Szenentitel. Die Szene öffnet sich in einem neuen Tab mit den noch offenen Vorschlägen. **Ansehen** springt zum Start. Korrigiere Tag und Zeiten, dann wähle **Speichern** oder **Verwerfen**. Beide Entscheidungen bleiben für den Stapel gespeichert. Der Ausgangstab zeigt den aktualisierten Zähler beim nächsten Abruf.
+5. Sind die Ergebnisse zufriedenstellend, stelle das Limit auf **0** und reihe den Rest ein. Bereits wartende oder laufende Szenen werden nicht doppelt eingereiht.
+
+**Auswahl und Aufgaben.** In der Szenenliste kannst du mehrere Szenen markieren und über **StashMarks · … ausgewählt** einreihen. Beachte auch hier das Limit. Die Aufgaben unter **Einstellungen → Aufgaben** verwenden die Stapelqualität und das Limit aus den Plugin-Einstellungen. Ohne eingetragenes Aufgabenlimit verarbeiten diese Aufgaben alle passenden Szenen.
+
+| Auswahl | Verhalten |
+| --- | --- |
+| Noch nicht analysiert | Überspringt fertige Stapel und vollständige Einzelscans der aktuellen Datei. Ein kurzer Testausschnitt zählt nicht als vollständiger Scan. |
+| Ohne Marker | Prüft zusätzlich direkt vor dem Scan, ob die Szene weiterhin keine Marker hat. |
+| Alle Szenen / Auswahl | Bezieht auch Szenen mit Markern oder Einzelscans ein. Fertige Stapel derselben Qualität bleiben erhalten. Bei einem Qualitätswechsel bleiben offene Prüfungen geschützt. |
+
+Die Warteschlange ist für die Stash-Instanz gemeinsam. Pro Szene gibt es ein Stapelergebnis und unabhängig davon einen Einzelscan. Nur die Stapelergebnisse erscheinen in der zentralen Übersicht. **Pausieren** im Dialog greift nach der aktuellen Bildgruppe. **Fortsetzen** hebt die Pause auf. StashMarks belegt nur einen Analyseplatz und gibt ihn nach einer Szene oder nach rund fünf Minuten an die Stash-Aufgabenliste zurück. Eine bereits laufende Modellanfrage kann länger dauern. Nach drei aufeinanderfolgenden Fehlern pausiert der Stapel. Prüfe die Meldung in der Ansicht **Fehler**, korrigiere die Ursache und wähle **Fehler wiederholen** und ggf. **Fortsetzen**.
+
+Die geschätzte Restlaufzeit basiert auf der gemessenen Verarbeitungszeit pro Videosekunde für jede verwendete Qualität. Sie erscheint nach abgeschlossenen Beispielen und berücksichtigt weder Wartezeiten anderer Stash-Aufgaben noch Pausen außerhalb des Zeitfensters.
+
+### Automatik
+
+- **Stapelqualität** hat die Vorgabe `low`. Weitere Werte sind `middle` und `high`. Die Mindestkonfidenz für Stapel ist separat einstellbar und beträgt anfangs 65 %.
+- **Neu angelegte Szenen automatisch einreihen** ist zunächst aus. Bei Aktivierung reagiert das Plugin auf [Scene.Create.Post](https://docs.stashapp.cc/in-app-manual/plugins/) für neue Szenen mit verfügbarer Datei und bekannter Dauer. Bereits vorhandene Szenen werden durch das Aktivieren nicht eingereiht.
+- **Stapelmarker automatisch speichern** ist zunächst aus. Nur wenn du es ausdrücklich aktivierst, speichert StashMarks beim Abschluss einer Analyse Vorschläge ab dem eingestellten Wert (Vorgabe 95 %). Der Wert ist die höchste Modellbewertung im Abschnitt. Auch hohe Bewertungen können falsch sein. Überschneidungen mit demselben Primärtag bleiben zur Prüfung offen.
+- **Zeitfenster** bleibt für ganztägigen Betrieb leer. Beispiele sind `00:00-08:00` oder `22:00-06:00` in der lokalen Zeit des Stash-Containers. Die aktuelle Bildgruppe kann das Ende des Fensters überschreiten.
+
+### Neustart und Nachtbetrieb ohne Browser
+
+Ein aktiver Stapel reiht in Stash selbst die nächsten Arbeitsschritte ein. Nach einem Serverneustart oder zu Beginn eines neuen Zeitfensters braucht er einen Weckruf. Eine geöffnete, sichtbare Stash-Seite sendet diesen beim Laden und etwa alle zwei Minuten. Die [Stash-Hooks](https://github.com/stashapp/stash/blob/develop/pkg/plugin/hook/hooks.go) bieten keinen eigenen Serverstart-Hook.
+
+Für vollautomatischen Betrieb ohne offene Seite kannst du das mitgelieferte `watch.py` als separaten Zeitgeber verwenden. Er prüft lediglich, ob Arbeit ansteht. Er startet keine Bibliotheksauswahl und hebt keine manuelle Pause auf. Beispiel für einen zusätzlichen Docker-Compose-Dienst im selben Netzwerk wie Stash. Kopiere `watch.py` aus dem Plugin-Verzeichnis neben die Compose-Datei. Lege den Stash-API-Schlüssel in einer nur für dich lesbaren lokalen Datei `stash-api-key` ab. Verwende einen vertrauenswürdigen internen Verbindungsweg.
+
+```yaml
+services:
+  stashmarks-timer:
+    image: python:3.13-alpine
+    restart: unless-stopped
+    command: ["python", "-B", "/watch.py"]
+    environment:
+      STASH_URL: http://stash:9999
+      STASH_KEY_FILE: /run/secrets/stash-key
+    volumes:
+      - ./watch.py:/watch.py:ro
+      - ./stash-api-key:/run/secrets/stash-key:ro
+```
+
+Passe Dienstnamen und internen Port an deine Installation an. Ohne Stash-Anmeldung entfallen Schlüsseldatei, ihre Einbindung und `STASH_KEY_FILE`. Alternativ ruft ein vorhandener Zeitplaner alle zwei Minuten `python3 watch.py --once` mit denselben Umgebungsvariablen auf. Der Zeitgeber benötigt weder Medienzugriff noch Ollama-Zugang.
+
+Unter `stashmarks/queue.sqlite` im Stash-Konfigurationsordner liegen Szenentitel, Datei-IDs, Status und Zähler. Die Dateien unter `stashmarks/batch/` enthalten zusätzlich Bewertungen, Tag-Namen und Entscheidungen. Sichere den Ordner gemeinsam mit der Stash-Konfiguration. Der Zeitgeber ist optional. StashMarks verändert die Docker-Konfiguration nicht.
+
+## Erster Einzelscan
 
 Öffne eine Szene und klicke unten links auf **StashMarks**. Kontrolliere die angezeigte Gruppen-ID und die Anzahl der gefundenen Tags. Wähle **Erste 30 s** oder gib einen kurzen Abschnitt in Sekunden an. Wähle die Qualität und klicke auf **Scan starten**. Für lange Videos empfiehlt sich zuerst ein Test mit **Low / Fast**. Ein Scan kann je nach Hardware wesentlich länger dauern als die Wiedergabe des Videos.
 
@@ -21,7 +72,7 @@ StashMarks schlägt in einer geöffneten Stash-Szene Marker vor. Jeder Vorschlag
 
 Die Stash-Aufgabenliste zeigt den Fortschritt und erlaubt das Abbrechen. Du kannst das Fenster schließen. Öffne StashMarks in derselben Szene erneut, um die Ergebnisse zu sehen. Bei gleicher Datei, Tag-Liste, Modellkonfiguration, Qualität und gleichem Zeitraum setzt ein neuer Start einen unterbrochenen Scan fort. **Neu berechnen** verwirft die bisherigen Bildbewertungen für diese Szene.
 
-## Prüfung und Speicherung
+## Prüfung und Speicherung im Einzelscan
 
 - **Ansehen** springt im Player an den vorgeschlagenen Start. Beim erneuten Öffnen bleiben die Änderungen auf dieser Seite erhalten.
 - Ändere das Action-Tag über die Auswahlliste und korrigiere Start oder Ende in Sekunden. Das Ende muss nach dem Start und innerhalb der Szene liegen.

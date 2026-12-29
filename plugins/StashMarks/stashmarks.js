@@ -43,6 +43,155 @@
     if (result.errors?.length) throw Error(result.errors[0].message);
     return result.data;
   }
+  async function command(mode, extra={}) {
+    const data = await gql('mutation($args:Map!){runPluginOperation(plugin_id:"StashMarks",args:$args)}',
+      {args:{mode,...extra}});
+    let value = data.runPluginOperation;
+    if (typeof value === "string") value = JSON.parse(value);
+    value = value?.output ?? value;
+    if (!value || value.problem) throw Error(value?.problem || "Keine Antwort von StashMarks.");
+    return value;
+  }
+  function setupDashboard() {
+    const panel = element("dialog", undefined, "sm-review sm-dashboard");
+    document.body.append(panel);
+    const head = element("header");
+    head.append(element("h2","StashMarks · Warteschlange"), button("Schließen",()=>panel.close()));
+    const summary = element("p"), details = element("p"), note = element("small");
+    note.setAttribute("role","status");
+    function options(entries) {
+      const select = element("select");
+      for (const [k,v] of Object.entries(entries)) select.add(new Option(v,k));
+      return select;
+    }
+    const controls = element("div",undefined,"sm-controls");
+    const scope = options({unseen:"Noch nicht analysiert",unmarked:"Ohne Marker",all:"Alle Szenen",selected:"Auswahl"});
+    const quality = options({low:"Low / Fast",middle:"Middle",high:"High / Precise"});
+    const limit = element("input");
+    limit.type="number";
+    limit.min="0";
+    limit.value="5";
+    limit.setAttribute("aria-label","Maximale Szenenzahl");
+    limit.step="1";
+    const submit = button("Einreihen",enqueue,"sm-primary");
+    controls.append(field("Szenen",scope),field("Qualität",quality),field("Limit (0 = alle)",limit),submit);
+    const bar = element("div",undefined,"sm-controls");
+    const filter = options({all:"Alle Einträge",open:"Offene Vorschläge",active:"In Arbeit",done:"Fertig",error:"Fehler"});
+    const pause = button("Pausieren",()=>action(paused?"resume":"pause"));
+    const retry = button("Fehler wiederholen",()=>action("retry"));
+    const prev = button("Zurück",()=>{page--;refresh();}), next = button("Weiter",()=>{page++;refresh();});
+    const pageInfo = element("span");
+    bar.append(field("Ansicht",filter),pause,retry,button("Aktualisieren",refresh),prev,pageInfo,next);
+    const list = element("section");
+    const hint = element("p","Stapel verarbeiten ganze Szenen und senden Einzelbilder und Tag-Namen an das eingestellte Ollama.");
+    panel.append(head,summary,controls,hint,bar,details,note,list);
+    let page=0, timer, paused=false, ids=[], configured=false, version=0, auto=false;
+    const names = {queued:"Wartet",running:"Analyse",done:"Fertig",error:"Fehler",skipped:"Übersprungen"};
+    filter.onchange = () => {page=0;refresh();};
+    async function refresh() {
+      const token=++version;
+      clearTimeout(timer);
+      if (!panel.open) return;
+      try {
+        const data = await command("overview",{page,filter:filter.value});
+        if (token!==version || !panel.open) return;
+        if (!configured) {
+          quality.value = Object.hasOwn({low:1,middle:1,high:1},data.quality) ? data.quality : "low";
+          if (data.limit != null) limit.value = data.limit;
+          configured=true;
+        }
+        const c = data.counts;
+        paused=data.paused;
+        auto=data.auto;
+        pause.textContent = paused?"Fortsetzen":"Pausieren";
+        retry.hidden=!c.error;
+        summary.textContent = (paused?"Pausiert":!data.allowed?"Außerhalb des Zeitfensters":
+          (c.queued||c.running)?"Aktiv":"Bereit") + " · " + (c.queued||0) + " warten · " + (c.done||0) +
+          " fertig · " + (c.error||0) + " Fehler · " + data.pending + " offene Vorschläge";
+        hint.textContent = "Ganze Szenen · Einzelbilder und Action-Tags an Ollama · " +
+          (auto?"Automatisch speichern ab "+data.autoThreshold+" %":"Alle Vorschläge manuell prüfen") +
+          (data.window?" · "+data.window+" (Serverzeit)":"");
+        details.textContent = (data.notice||"") + (data.eta?" · Geschätzte Restlaufzeit " +
+          (data.eta<3600?Math.ceil(data.eta/60)+" min":(data.eta/3600).toFixed(1)+" h"):"");
+        const pages=Math.max(1,Math.ceil(data.count/25));
+        if(page>=pages) {page=pages-1;return refresh();}
+        pageInfo.textContent = (page+1)+" / "+pages;
+        prev.disabled=page===0;
+        next.disabled=page+1>=pages;
+        list.replaceChildren();
+        if (!data.rows.length) list.append(element("p","Keine Einträge in dieser Ansicht."));
+        for(const row of data.rows) {
+          const line=element("div",undefined,"sm-line");
+          const link=element("a",row.title || "Szene "+row.sid);
+          link.href="/scenes/"+row.sid+(row.status==="done"?"?stashmarks=review":"");
+          link.target="_blank";
+          link.rel="noopener";
+          const phase = names[row.status]+(row.status==="running"?" "+Math.floor(row.progress*100)+" %":"");
+          line.append(link,element("span",row.quality),element("span",phase),
+            element("span",row.status==="done"?row.checked+" / "+row.total+" geprüft":""));
+          if(row.problem) line.append(element("small",row.problem));
+          list.append(line);
+        }
+      } catch(e) {note.textContent=e.message;}
+      finally {if(token===version && panel.open) timer=setTimeout(refresh,10000);}
+    }
+    async function action(mode) {
+      try {
+        await command(mode);
+        note.textContent = mode==="pause"?"Pause nach der aktuellen Bildgruppe.":"";
+        await refresh();
+      } catch(e) {note.textContent=e.message;}
+    }
+    async function enqueue() {
+      if(!limit.checkValidity() || !Number.isInteger(limit.valueAsNumber) || limit.valueAsNumber<0) {
+        note.textContent="Als Limit eine ganze Zahl ab 0 eintragen.";return;
+      }
+      if(scope.value==="selected" && !ids.length) {note.textContent="Zuerst Szenen in der Liste auswählen.";return;}
+      if(!configured) return;
+      const args={mode:"enqueue",scope:scope.value,quality:quality.value,limit:limit.valueAsNumber};
+      if(scope.value==="selected") args.ids=ids;
+      const count = args.limit ? "Bis zu "+args.limit+" Szenen" : "Alle passenden Szenen";
+      if(!window.confirm(count+" einreihen? "+(auto?"Automatisches Speichern ist aktiv.":"Die Marker werden erst nach deiner Prüfung angelegt."))) return;
+      submit.disabled=true;
+      try {
+        const result=await gql('mutation($args:Map!){runPluginTask(plugin_id:"StashMarks",description:"StashMarks · Auswahl laden",args_map:$args)}',{args});
+        note.textContent="Auswahl wird in Stash eingelesen (Auftrag #"+result.runPluginTask+").";
+        page=0;filter.value="active";
+        await refresh();
+      } catch(e) {note.textContent=e.message;}
+      finally {submit.disabled=false;}
+    }
+    function open(selection=[]) {
+      ids=selection;
+      scope.options[3].disabled=!ids.length;
+      scope.options[3].textContent="Auswahl ("+ids.length+")";
+      if(ids.length) scope.value="selected";
+      else if(scope.value==="selected") scope.value="unseen";
+      note.textContent="";
+      if(!panel.open) panel.showModal();
+      refresh();
+    }
+    const api=window.PluginApi;
+    if(api?.patch?.before && api.React) {
+      const R=api.React;
+      api.patch.before("MainNavBar.MenuItems", props=>[{...props,children:R.createElement(R.Fragment,null,
+        props.children,R.createElement("button",{type:"button",className:"btn btn-link nav-link",onClick:()=>open()},"StashMarks"))}]);
+      api.patch.after("SceneList",(props,...rest)=>{
+        const result=rest[rest.length-1];
+        const selected=Array.from(props.selectedIds || [],String);
+        if (!selected.length) return result;
+        return R.createElement(R.Fragment,null,R.createElement("button",{type:"button",className:"btn btn-secondary mb-2",
+          onClick:()=>open(selected)},"StashMarks · "+selected.length+" ausgewählt"),result);
+      });
+      const wake=()=>{if(!document.hidden) command("wake").catch(()=>{});};
+      setTimeout(wake,5000);
+      setInterval(wake,120000);
+    } else {
+      document.body.append(button("Stapel",()=>open(),"sm-launch sm-queue"));
+    }
+    return open;
+  }
+  let dashboard;
   function mount(id) {
     const key = "StashMarks:job:" + id;
     const dialog = element("dialog", undefined, "sm-review");
@@ -50,7 +199,12 @@
     document.body.append(launch, dialog);
     const active = () => dialog.isConnected && sceneId() === id;
     const head = element("header");
-    head.append(element("h2","StashMarks"), button("Schließen", () => dialog.close()));
+    const switchView=button("Stapel prüfen",()=>{
+      if (!saving && !job) {batchMode=!batchMode;render();}
+    });
+    switchView.hidden=true;
+    head.append(element("h2","StashMarks"),switchView,
+      button("Warteschlange",()=>{dialog.close();dashboard();}), button("Schließen", () => dialog.close()));
     const meta = element("p", "Atlas wird geladen …");
     const controls = element("div", undefined, "sm-controls");
     const status = element("p");
@@ -66,6 +220,14 @@
     const run = button("Scan starten", scan, "sm-primary");
     dialog.append(head, meta, controls, status, rows);
     let info, job, timer, loading = false, saving = false, polling = false;
+    let batchMode = new URLSearchParams(location.search).get("stashmarks")==="review";
+    function render() {
+      switchView.hidden=info.batch?.phase!=="done";
+      if (switchView.hidden || job) batchMode=false;
+      switchView.textContent=batchMode?"Zum Einzelscan":"Stapel prüfen";
+      controls.hidden=batchMode;
+      show(batchMode?info.batch:info.state);
+    }
     async function operation(mode) {
       let value = (await gql('mutation($args:Map!){runPluginOperation(plugin_id:"StashMarks",args:$args)}',
         {args:{sceneId:id, mode}})).runPluginOperation;
@@ -108,7 +270,7 @@
         try { job = JSON.parse(localStorage.getItem(key)); } catch {}
         busy(!!job);
         if (job) poll();
-        else show(info.state);
+        else render();
       } catch (e) { meta.textContent = e.message; }
       finally { loading = false; }
     }
@@ -140,6 +302,7 @@
         const s = await operation("status");
         const mine = s.request === job.request;
         if (mine && ["done","error"].includes(s.phase)) {
+          info.state=s;
           show(s);
         } else if (["READY","RUNNING","STOPPING"].includes(findJob?.status)) {
           status.textContent = mine ? (s.phase === "refine" ? "Feinprüfung" : "Erkennung") +
@@ -173,9 +336,11 @@
       status.textContent = s.frames + " Bilder · " + s.suggestions.length + " Vorschläge · " +
         (s.suggestions.length ? "Prüfe Tag und Zeiten in Sekunden. Nur Speichern legt Marker an." :
           "Ggf. höhere Qualität oder niedrigere Mindestkonfidenz testen.");
-      for (const item of s.suggestions) suggestion(item);
+      if (batchMode) status.textContent="Stapel · "+Object.keys(s.decisions||{}).length+" / "+
+        s.suggestions.length+" geprüft · Nur offene Vorschläge werden angezeigt.";
+      s.suggestions.forEach((item,index)=>{if(!s.decisions?.[index]) suggestion(item,index);});
     }
-    function suggestion(item) {
+    function suggestion(item,index) {
       const row = element("div", undefined, "sm-row");
       const select = element("select");
       select.add(new Option("Tag auswählen …",""));
@@ -193,9 +358,24 @@
         } catch (e) { note.textContent = e.message; }
       });
       row.append(field("Action · " + item.score + " %", select),field("Start (s)",a),field("Ende (s)",b),
-        preview,save,button("Verwerfen", () => row.remove()), note);
+        preview,save,button("Verwerfen", () => batchMode ? decide("reject") : row.remove()), note);
       rows.append(row);
+      async function decide(action) {
+        if (saving || job || !active()) return;
+        saving=true;busy(true);
+        try {
+          const args={sceneId:id,index,action,request:info.batch.request};
+          if (action==="save") args.changes={tag:select.value,...range(a,b,info.duration)};
+          await command("decision",args);
+          (info.batch.decisions ||= {})[index]=true;
+          const remaining=info.batch.suggestions.length-Object.keys(info.batch.decisions).length;
+          status.textContent=(action==="save"?"Gespeichert":"Verworfen")+" · "+remaining+" offen";
+          row.remove();
+        } catch(e) {note.textContent=e.message;}
+        finally {saving=false;busy(false);}
+      }
       async function create() {
+        if (batchMode) return decide("save");
         if (saving || job || !active()) return;
         saving = true;
         busy(true);
@@ -218,12 +398,15 @@
         finally { saving = false; busy(false); }
       }
     }
+    if(batchMode) open();
     return () => { clearTimeout(timer); dialog.remove(); launch.remove(); };
   }
   let current, cleanup;
   function route() {
     const id = sceneId();
-    if (current === id || !document.body) return;
+    if (!document.body) return;
+    if (!dashboard) dashboard=setupDashboard();
+    if (current === id) return;
     cleanup?.();
     current = id;
     cleanup = id ? mount(id) : null;

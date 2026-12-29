@@ -6,7 +6,8 @@ import re
 import zipfile
 
 PLUGIN = Path(__file__).resolve().parents[1] / "plugins" / "StashMarks"
-FILES = ["StashMarks.yml", "stashmarks.py", "recognition.py", "stashmarks.js", "stashmarks.css", "README.md"]
+FILES = ["StashMarks.yml", "stashmarks.py", "recognition.py", "batch.py", "watch.py",
+         "stashmarks.js", "stashmarks.css", "README.md"]
 
 
 def package(output_dir, revision, check=False):
@@ -24,7 +25,7 @@ def package(output_dir, revision, check=False):
     index = f"""- id: StashMarks
   name: StashMarks
   metadata:
-    description: Lokale KI-Markervorschläge mit Atlas-Action-Tags und editierbaren Start- und Endzeiten
+    description: Atlas-Markervorschläge für ganze Szenen mit Hintergrundwarteschlange und zentraler Prüfung
   version: "{version}-{revision}"
   date: "{now:%Y-%m-%d %H:%M:%S}"
   path: {archive.name}
