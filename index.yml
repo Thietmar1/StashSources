@@ -1,0 +1,8 @@
+- id: StashDiscovery
+  name: Stash Discovery
+  metadata:
+    description: Deutsche Szenen- und Profilsuche mit optionaler lokaler Ollama-Abfrage
+  version: 0.3.0
+  date: 2026-12-29 10:13:16
+  path: StashDiscovery-0.3.0.zip
+  sha256: f39af7c8c2ea535e719e797d68669d5405b9d3397ab6426a51acb38733ce9a98
