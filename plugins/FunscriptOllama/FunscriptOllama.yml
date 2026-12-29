@@ -1,6 +1,6 @@
 name: Funscript Ollama
 description: Experimental Ollama, ChatGPT CLI or Antigravity CLI vision with Haven motion analysis, VR/POV, extra axes and chapter markers.
-version: "0.5.2"
+version: "0.6.0"
 url: https://github.com/Thietmar1/StashSources/tree/main/plugins/FunscriptOllama
 exec:
   - python
@@ -99,6 +99,10 @@ settings:
   timeout_seconds:
     displayName: AI Request Timeout Seconds
     description: "Default: 10800 seconds (3 hours); range 10–10800. Wait for the complete response per Ollama request or CLI image invocation, not per video. CLI version/login checks use 30 seconds."
+    type: NUMBER
+  motion_sensitivity:
+    displayName: Motion Sensitivity
+    description: "Default: 60, range 0–100. Emphasize intense measured movement on the primary axis and reduce weak movement. 0 reproduces the previous normalization. The position and speed limits still apply."
     type: NUMBER
   max_speed:
     displayName: Maximum Position Change Per Second

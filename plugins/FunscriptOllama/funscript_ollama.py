@@ -25,7 +25,7 @@ from urllib.parse import urlsplit, urlunsplit
 from urllib.request import Request, urlopen
 
 PLUGIN_ID = "FunscriptOllama"
-VERSION = "0.5.2"
+VERSION = "0.6.0"
 DEFAULTS = {
     "ai_provider": "ollama", "codex_path": "codex", "antigravity_path": "agy",
     "codex_model": "", "antigravity_model": "", "cli_account_dir": "",
@@ -39,7 +39,7 @@ DEFAULTS = {
     "max_speed": 300, "overwrite": False,
     "engine": "ollama_haven", "threads": 2, "decoder_threads": 1, "batch_size": 32,
     "detrend_window": 2, "norm_window": 4, "keyframe_reduction": False,
-    "motion_smoothing_seconds": 0.05, "minimum_motion_range": 0.25,
+    "motion_smoothing_seconds": 0.05, "minimum_motion_range": 0.25, "motion_sensitivity": 60,
     "pov_mode": False, "balance_global": True,
     "vr_auto": True, "vr_tags": "VR,Virtual Reality,180°,360°", "vr_layout": "sbs",
     "multi_axis": False, "multi_axis_intensity": 5, "random_speed": 3,
@@ -50,6 +50,7 @@ DEFAULTS = {
 LIMITS = {"analysis_fps": (2, 30), "roi_interval": (2, 120),
           "inactive_roi_interval": (2, 120), "ai_frame_spacing_seconds": (0.05, 2),
           "motion_smoothing_seconds": (0, 1), "minimum_motion_range": (0.01, 5),
+          "motion_sensitivity": (0, 100),
           "timeout_seconds": (10, 10800), "max_speed": (10, 500),
           "threads": (1, 32), "decoder_threads": (1, 16), "batch_size": (1, 3000),
           "detrend_window": (1, 10), "norm_window": (1, 10),
@@ -60,7 +61,7 @@ BOOLEANS = ("overwrite", "keyframe_reduction", "pov_mode", "balance_global", "vr
             "multi_axis", "smart_limit", "import_chapters", "export_chapters", "add_marker")
 RECOMMENDED_GENERATION_SETTINGS = {key: DEFAULTS[key] for key in (
     "engine", "analysis_fps", "roi_interval", "inactive_roi_interval", "ai_frame_spacing_seconds",
-    "timeout_seconds", "max_speed", "motion_smoothing_seconds", "minimum_motion_range",
+    "timeout_seconds", "max_speed", "motion_smoothing_seconds", "minimum_motion_range", "motion_sensitivity",
     "threads", "decoder_threads", "batch_size", "detrend_window", "norm_window", "keyframe_reduction",
     "balance_global", "pov_mode", "vr_auto", "vr_layout", "multi_axis", "overwrite",
     "multi_axis_intensity", "random_speed", "smart_limit", "auto_home_delay", "auto_home_duration",
@@ -69,7 +70,7 @@ ANALYSIS_SETTING_KEYS = (
     "engine", "ai_provider", "model", "codex_model", "antigravity_model", "analysis_fps",
     "roi_interval", "inactive_roi_interval", "ai_frame_spacing_seconds", "max_speed",
     "detrend_window", "norm_window", "keyframe_reduction", "motion_smoothing_seconds",
-    "minimum_motion_range", "pov_mode", "balance_global", "vr_auto", "vr_tags", "vr_layout",
+    "minimum_motion_range", "motion_sensitivity", "pov_mode", "balance_global", "vr_auto", "vr_tags", "vr_layout",
     "smart_limit", "auto_home_delay", "auto_home_duration",
 )
 REGION_SCHEMA = {
@@ -370,8 +371,28 @@ def segment_actions(samples, max_speed, settings=None):
     windows = np.lib.stride_tricks.sliding_window_view(
         np.pad(position, (width//2, width-1-width//2), mode="edge"), width)
     low, high = windows.min(axis=1), windows.max(axis=1)
-    position = np.clip((position-low) / np.maximum(high-low, 1) * 100, 0, 100)
-    position = rolling(position, settings["motion_smoothing_seconds"])
+    sensitivity = settings["motion_sensitivity"] / 100
+    if sensitivity:
+        # Estimate intensity before local normalization discards the original scale.
+        # Use actual time deltas, with a centered envelope spanning reversals.
+        velocity = np.abs(np.diff(position)) * 1000 / np.maximum(np.diff(times), 1)
+        velocity = np.r_[velocity[0], velocity]
+        radius = min(len(times) - 1, round(0.25 * rate))
+        speeds = np.lib.stride_tricks.sliding_window_view(
+            np.pad(velocity, radius, mode="edge"), radius * 2 + 1)
+        activity = rolling(np.percentile(speeds, 75, axis=1), 0.2)
+        # A fixed noise floor plus a relative term for differently scaled flow engines.
+        reference = 20.0 + 0.35 * np.percentile(activity, 90)
+        intensity = activity / (activity + reference)
+        # Unity gain at a quarter of the intensity scale, stronger contrast above it.
+        gain = 1 + sensitivity * (2 * intensity - 0.5)
+        # Preserve a neutral midpoint even when the local range is below one unit.
+        centered = (position - (low + high) / 2) / np.maximum(high - low, 1) * 100
+        position = np.clip(50 + rolling(centered, settings["motion_smoothing_seconds"]) * gain, 0, 100)
+    else:
+        # Exact pre-0.6 normalization, including sub-unit ranges.
+        position = np.clip((position-low) / np.maximum(high-low, 1) * 100, 0, 100)
+        position = rolling(position, settings["motion_smoothing_seconds"])
     # Limit the dense trace before reducing, rather than limiting only extrema.
     for i in range(1, len(position)):
         step = max_speed * (times[i] - times[i-1]) / 1000

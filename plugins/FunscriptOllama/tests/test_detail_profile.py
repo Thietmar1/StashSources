@@ -15,10 +15,13 @@ class DetailProfileTests(unittest.TestCase):
         defaults = plugin.configuration({})
         self.assertEqual(defaults["analysis_fps"], 30)
         self.assertEqual(defaults["max_speed"], 300)
+        self.assertEqual(defaults["motion_sensitivity"], 60)
         self.assertFalse(defaults["keyframe_reduction"])
         for option in ({"minimum_motion_range": 0}, {"motion_smoothing_seconds": -0.1},
                        {"motion_smoothing_seconds": math.nan}, {"ai_frame_spacing_seconds": 3},
-                       {"inactive_roi_interval": 0}):
+                       {"inactive_roi_interval": 0}, {"motion_sensitivity": -1},
+                       {"motion_sensitivity": 101}, {"motion_sensitivity": True},
+                       {"motion_sensitivity": math.inf}):
             with self.subTest(option=option), self.assertRaises(ValueError):
                 plugin.configuration(option)
         old = plugin.configuration({"analysis_fps": 15, "roi_interval": 30, "max_speed": 150,
@@ -59,6 +62,45 @@ class DetailProfileTests(unittest.TestCase):
                 self.assertLessEqual(abs(b["pos"]-a["pos"]), limit*(b["at"]-a["at"])/1000)
             self.assertTrue(all(0 <= p["pos"] <= 100 for p in points))
 
+    def test_motion_sensitivity_expands_strong_strokes_not_quiet_ones(self):
+        for fps in (15, 24, 30):
+            with self.subTest(fps=fps):
+                t = np.arange(10*fps)/fps
+                extent = np.repeat([1, 1, 1, 4, 8, 14, 8, 4, 1, 1], fps)
+                signal = extent*np.sin(2*np.pi*t)
+                times = np.rint(t*1000).astype(int).tolist()
+                samples = list(zip(times, np.diff(signal, prepend=0)))
+                spans = []
+                for sensitivity in (0, 60, 100):
+                    options = plugin.configuration({"motion_sensitivity": sensitivity})
+                    segment = plugin.segment_actions(samples, 300, options)
+                    points = plugin.finalize_actions([segment], 300)
+                    self.assertEqual([a["at"] for a in points], times)
+                    positions = np.array([a["pos"] for a in points])
+                    self.assertTrue(np.all((positions >= 0) & (positions <= 100)))
+                    self.assertTrue(np.all(abs(np.diff(positions)) <= np.diff(times)*0.3))
+                    spans.append(np.ptp(positions.reshape(10, fps), axis=1))
+                old, normal, high = spans
+                self.assertGreater(normal[4], old[4] + 8)
+                self.assertGreater(high[4], normal[4])
+                self.assertLess(normal[1], old[1])
+                self.assertLessEqual(high[1], normal[1])
+                if fps == 30:
+                    self.assertEqual(old[4], 56)
+
+    def test_sensitivity_respects_stillness_and_variable_timestamps(self):
+        times = np.cumsum([20, 33, 47, 21, 45, 28]*60)
+        for reduced in (True, False):
+            options = plugin.configuration({"motion_sensitivity": 100, "keyframe_reduction": reduced})
+            quiet = plugin.segment_actions([(t, 0) for t in times], 150, options)
+            self.assertEqual({a["pos"] for a in quiet}, {50})
+            samples = [(t, 3*math.sin(0.02*t)) for t in times]
+            points = plugin.finalize_actions([plugin.segment_actions(samples, 150, options)], 150)
+            self.assertGreater(len(points), 5)
+            for a, b in zip(points, points[1:]):
+                self.assertGreater(b["at"], a["at"])
+                self.assertLessEqual(abs(b["pos"]-a["pos"]), 150*(b["at"]-a["at"])/1000)
+
     def video(self, directory):
         path = Path(directory) / "synthetic-motion.avi"
         writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"MJPG"), 30, (120, 90))
@@ -92,6 +134,7 @@ class DetailProfileTests(unittest.TestCase):
             for region in regions[1:]:
                 self.assertAlmostEqual(region["frame_gap_ms"], 250, delta=35)
             self.assertEqual(script["metadata"]["generation_settings"]["motion_smoothing_seconds"], 0.05)
+            self.assertEqual(script["metadata"]["generation_settings"]["motion_sensitivity"], 60)
             for key in ("ollama_url", "cli_account_dir", "codex_path", "vr_tags"):
                 self.assertNotIn(key, script["metadata"]["generation_settings"])
 
@@ -119,7 +162,8 @@ class DetailProfileTests(unittest.TestCase):
             settings = plugin.configuration({})
             expected = plugin.recovery_context(path, "1", settings, False)
             for name, value in (("minimum_motion_range", 0.5), ("motion_smoothing_seconds", 0.15),
-                                ("inactive_roi_interval", 30), ("ai_frame_spacing_seconds", 0.5)):
+                                ("inactive_roi_interval", 30), ("ai_frame_spacing_seconds", 0.5),
+                                ("motion_sensitivity", 0)):
                 with self.subTest(name=name):
                     changed = plugin.recovery_context(path, "1", {**settings, name: value}, False)
                     self.assertNotEqual(expected["analysis_sha256"], changed["analysis_sha256"])

@@ -1,4 +1,4 @@
-# Funscript Ollama (Prototyp 0.5.2)
+# Funscript Ollama (Prototyp 0.6.0)
 
 Eigenständiges Stash-Plugin, inspiriert vom Tag-Ablauf von
 [FunscriptHaven](https://github.com/stashapp/CommunityScripts/tree/main/plugins/FunscriptHaven).
@@ -163,8 +163,7 @@ https://raw.githubusercontent.com/Thietmar1/StashSources/stable/index.yml
 ```
 
 Quellen aktualisieren, **Funscript Ollama** installieren und die Python-Abhängigkeiten
-wie unten beschrieben einrichten. Version 0.5.2 erscheint nach Merge und erfolgreicher
-Veröffentlichung dieses Updates. Die bisherige separate Quelle
+wie unten beschrieben einrichten. Die bisherige separate Quelle
 `https://raw.githubusercontent.com/Thietmar1/StashSources/funscript-ollama/index.yml`
 wird aus Kompatibilitätsgründen weiter aktualisiert. Bereits installierte Plugins
 müssen beim Wechsel der Quelle nicht deinstalliert werden; die ID bleibt gleich.
@@ -323,6 +322,36 @@ mit dem Tag `Funscript`, ohne diesen Marker doppelt anzulegen.
 Das Plugin erfindet keine Kapitelbezeichnungen aus Modellantworten. Ohne bereits
 vorhandene Kapitel oder Stash-Marker gibt es keine inhaltlichen Kapitel zu
 importieren/exportieren; der optionale Abschlussmarker ist davon unabhängig.
+
+## Ausschlag an die Bewegungsintensität anpassen (ab 0.6.0)
+
+Unter **Einstellungen → Plugins → Funscript Ollama → Motion Sensitivity**
+stellst du ein, wie deutlich sich ruhige und intensive Abschnitte auf der
+Hauptachse unterscheiden. Der Standardwert **60** gilt auch nach dem Update,
+wenn das Feld leer ist. Die Einstellung wirkt auf neu berechnete Skripte in
+allen drei Verarbeitungsmodi.
+
+| Wert | Wirkung |
+| --- | --- |
+| 0 | Bisherige Normalisierung aus 0.5.2 |
+| 60 | Intensive Abschnitte stärker betonen und schwache Bewegungen etwas dämpfen |
+| 80–100 | Größere Unterschiede, bei starken Bewegungen wird die Positionsgrenze schneller erreicht |
+
+Die Erkennung wertet die Geschwindigkeit der driftbereinigten Bewegung vor der
+lokalen Normalisierung aus. Ein zentriertes Zeitfenster von rund einer halben
+Sekunde hält den Ausschlag auch an Richtungswechseln stabil. Die Verstärkung
+wird pro Bildbereich und Schnitt neu berechnet. Zusätzliche KI-Anfragen sind
+dafür nicht erforderlich.
+
+Stillstand und inaktive Bereiche bleiben neutral. **Minimum Measured Motion Range**
+bestimmt weiterhin, ob überhaupt ausreichend Bewegung gemessen wurde. Der
+Positionsbereich von 0 bis 100 und **Maximum Position Change Per Second**
+gelten auch bei hoher Empfindlichkeit. Wo diese Grenzen bereits erreicht
+werden, ist kein größerer Ausschlag möglich.
+
+Für einen Vergleich dieselbe kurze Testsequenz mit 0 und 60 neu berechnen.
+Vorhandene Dateien bleiben standardmäßig erhalten. Das empfohlene Profil setzt
+**Motion Sensitivity** auf 60 und **Overwrite Existing Funscript** auf aus.
 
 ## Empfohlenes Detailprofil (ab 0.4.0)
 
