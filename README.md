@@ -1,6 +1,6 @@
 # StashSources
 
-Drei unabhängig installierbare Plugins für [Stash](https://stashapp.cc/). Eine gemeinsame Paketquelle stellt die fertigen ZIP-Dateien bereit. Du kannst jedes Plugin einzeln installieren und aktualisieren.
+Vier unabhängig installierbare Plugins für [Stash](https://stashapp.cc/). Eine gemeinsame Paketquelle stellt die fertigen ZIP-Dateien bereit. Du kannst jedes Plugin einzeln installieren und aktualisieren.
 
 ## Installation
 
@@ -20,6 +20,7 @@ Drei unabhängig installierbare Plugins für [Stash](https://stashapp.cc/). Eine
 | --- | --- | --- |
 | [StashIP-TV](plugins/StashIP-TV/) | Live-Kanäle, M3U und XMLTV für externe Player | Node.js ab 20 und FFmpeg |
 | [Stash Discovery](plugins/StashDiscovery/) | Szenen nach Tags, Besetzung, Figur und Studio suchen | Für die KI-Suche Python ab 3.9 und ein erreichbarer Ollama-Dienst |
+| [StashMarks](plugins/StashMarks/) | Action-Marker mit Tag, Start und Ende vorschlagen und prüfen | Python 3.9+, FFmpeg oder OpenCV, Atlas-Tag-Baum und lokales Ollama mit Vision-Modell |
 | [Funscript Ollama](plugins/FunscriptOllama/) | Bewegungsanalyse und Funscript-Erstellung | Python, [Abhängigkeiten](plugins/FunscriptOllama/requirements.txt) und je nach Modus ein Modell oder CLI |
 
 Bei Docker müssen die Laufzeitabhängigkeiten im Stash-Container verfügbar sein. Die Installation über den Paketmanager erfordert keinen lokalen Build. Die verlinkten Anleitungen beschreiben die Einrichtung pro Plugin.
@@ -32,7 +33,7 @@ Verwende für neue Installationen und Updates die gemeinsame Quelle oben. Prüfe
 
 ## Entwicklung
 
-Unter `plugins/` hat jedes Plugin ein eigenes Verzeichnis. Die Versionsverwaltung enthält beide bisherigen Git-Verläufe. Der Zweig [stable](https://github.com/Thietmar1/StashSources/tree/stable) enthält den gemeinsamen Index und die drei Installationspakete.
+Unter `plugins/` hat jedes Plugin ein eigenes Verzeichnis. Die Versionsverwaltung enthält beide bisherigen Git-Verläufe. Der Zweig [stable](https://github.com/Thietmar1/StashSources/tree/stable) enthält den gemeinsamen Index und die vier Installationspakete.
 
 Für einen lokalen Test des Paketbaus mit Node.js, npm und Python von der Repository-Wurzel aus ausführen.
 
@@ -44,6 +45,6 @@ cd ../..
 python tools/package_catalog.py --output-dir dist --revision local --check
 ```
 
-Die [GitHub-Aktion](.github/workflows/publish-stashiptv.yml) prüft alle drei Plugins. Nach erfolgreichen Tests auf `main` veröffentlicht sie neue Paketstände gemeinsam auf den Installationszweigen. Bereits veröffentlichte Quellstände werden anhand von `REVISION` erkannt.
+Die [GitHub-Aktion](.github/workflows/publish-stashiptv.yml) prüft alle vier Plugins. Nach erfolgreichen Tests auf `main` veröffentlicht sie neue Paketstände gemeinsam auf den Installationszweigen. Bereits veröffentlichte Quellstände werden anhand von `REVISION` erkannt.
 
 Die bestehende [Lizenz](LICENCE) und die Herkunftshinweise in den einzelnen Plugin-Verzeichnissen bleiben erhalten.

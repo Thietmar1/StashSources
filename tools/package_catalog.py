@@ -7,16 +7,19 @@ import shutil
 from package_stashiptv import package as package_tv
 from package_funscript_ollama import package as package_funscript
 from package_discovery import package as package_discovery
+from package_stashmarks import package as package_marks
 
 
 def package(output_dir, revision, check=False):
     package_tv(output_dir / "tvguide", revision, check)
     package_funscript(output_dir / "funscript", revision, check)
     package_discovery(output_dir / "discovery", revision, check)
+    package_marks(output_dir / "marks", revision, check)
     indices = []
     for folder, archive, identity in (("tvguide", "StashIP-TV.zip", "TVGuide"),
                                       ("funscript", "FunscriptOllama.zip", "FunscriptOllama"),
-                                      ("discovery", "StashDiscovery.zip", "StashDiscovery")):
+                                      ("discovery", "StashDiscovery.zip", "StashDiscovery"),
+                                      ("marks", "StashMarks.zip", "StashMarks")):
         source = output_dir / folder
         index = (source / "index.yml").read_text(encoding="utf-8")
         shutil.copyfile(source / archive, output_dir / archive)

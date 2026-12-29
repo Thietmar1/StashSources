@@ -1,0 +1,38 @@
+name: StashMarks
+description: Lokale Markervorschläge mit Atlas-Action-Tags, Start- und Endzeit zur Prüfung.
+version: "0.1.0"
+url: https://github.com/Thietmar1/StashSources/tree/main/plugins/StashMarks
+interface: raw
+exec:
+  - python3
+  - "{pluginDir}/stashmarks.py"
+ui:
+  javascript:
+    - stashmarks.js
+  css:
+    - stashmarks.css
+settings:
+  ollama:
+    displayName: "Lokale Ollama-Basisadresse"
+    description: "Beispiel http://ollama:11434 ohne API-Pfad. Leer übernimmt die Adresse aus Stash Discovery."
+    type: STRING
+  model:
+    displayName: "Lokales Vision-Modell"
+    description: "Leer verwendet das voreingestellte Qwen3-VL-Modell. Alternativ einen lokal installierten Modellnamen eingeben."
+    type: STRING
+  root:
+    displayName: "Atlas Action – Stamm-Tag-ID"
+    description: "Leer sucht automatisch die Atlas-Gruppe Action. Optional die ID des übergeordneten Action-Tags eintragen."
+    type: STRING
+  threshold:
+    displayName: "Mindestkonfidenz in Prozent"
+    description: "Standard 55, Bereich 0 bis 100. Niedrigere Werte liefern mehr Vorschläge."
+    type: NUMBER
+  gap:
+    displayName: "Unterbrechungen überbrücken (Sekunden)"
+    description: "Standard 1, Bereich 0 bis 15. Nur Abschnitte mit demselben Tag verbinden."
+    type: NUMBER
+  minimum:
+    displayName: "Mindestdauer (Sekunden)"
+    description: "Standard 0, Bereich 0 bis 60. Kurze Vorschläge bei Bedarf herausfiltern."
+    type: NUMBER
