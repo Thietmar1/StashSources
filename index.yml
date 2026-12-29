@@ -2,31 +2,31 @@
   name: StashIP-TV
   metadata:
     description: StashIP-TV live channels and EPG for Jellyfin, Stashy, Plex and Emby.
-  version: "1.5.2-1e8f6a772bae"
-  date: "2026-10-24 21:24:42"
+  version: "1.5.2-a59e529789d4"
+  date: "2026-12-29 10:34:21"
   path: StashIP-TV.zip
-  sha256: b9e0a53ce6085086fb4f5b0d81afbce3bfcb67cc9625ae845ff88e9ee9344bcd
+  sha256: a43f98d6d64f6b93dfce95fdd7250ab1b7cac3490d485137cf8763e578adf938
 - id: FunscriptOllama
   name: Funscript Ollama
   metadata:
     description: Ollama or account-based ChatGPT/Antigravity CLI vision with Haven motion, VR, extra axes and chapters.
-  version: "0.5.2-1e8f6a772bae"
-  date: "2026-10-24 21:24:42"
+  version: "0.6.0-a59e529789d4"
+  date: "2026-12-29 10:34:21"
   path: FunscriptOllama.zip
-  sha256: 90c4805783facf46683f880d7855b3f6e7880d41c5e22c99a79ca41e58e44321
+  sha256: 770631a6d06c1dfb580a34aea49f566708bd58b63df9d9785955cd59390d0fc7
 - id: IntifaceSync
   name: Intiface Sync
   metadata:
     description: Funscript synchronization with Intiface Central, Buttplug.io and The Handy, including vibrating devices.
-  version: "1.51-vibe-1e8f6a772bae"
-  date: "2026-10-24 21:24:42"
+  version: "1.51-vibe-a59e529789d4"
+  date: "2026-12-29 10:34:21"
   path: IntifaceSync.zip
-  sha256: c8c1400877342d83888889504270c74c7b1bc50ba8f93a5da433d97e2a389b26
+  sha256: c9eba7838eee205274975be6583dd470b81e42b7bf0a7d6038293df37bcf713c
 - id: StashDiscovery
   name: Stash Discovery
   metadata:
     description: Deutsche Szenen- und Profilsuche mit optionaler lokaler Ollama-Abfrage
-  version: "0.3.0"
-  date: "2026-12-29 10:13:16"
+  version: "0.3.0-a59e529789d4"
+  date: "2026-12-29 10:34:21"
   path: StashDiscovery.zip
-  sha256: f39af7c8c2ea535e719e797d68669d5405b9d3397ab6426a51acb38733ce9a98
+  sha256: 963f4af1353332b9b26b9ad8f72f85c5b8a0b0d3eaad6b5571bc0c95b8f02c9f
