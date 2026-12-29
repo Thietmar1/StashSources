@@ -156,7 +156,7 @@ bleiben bei einem anschließenden Fehler beim Aktualisieren der Stash-Tags erhal
 ## Installation über Stash
 
 Unter **Einstellungen → Plugins → Quellen** dieselbe Quelle wie für StashIP-TV
-verwenden. Der Index bietet vier einzeln installierbare Plugins an.
+verwenden. Jedes Plugin lässt sich einzeln installieren.
 
 ```text
 https://raw.githubusercontent.com/Thietmar1/StashSources/stable/index.yml

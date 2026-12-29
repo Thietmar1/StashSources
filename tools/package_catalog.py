@@ -6,19 +6,16 @@ import shutil
 
 from package_stashiptv import package as package_tv
 from package_funscript_ollama import package as package_funscript
-from package_intifacesyncer import package as package_intiface
 from package_discovery import package as package_discovery
 
 
 def package(output_dir, revision, check=False):
     package_tv(output_dir / "tvguide", revision, check)
     package_funscript(output_dir / "funscript", revision, check)
-    package_intiface(output_dir / "intifacesyncer", revision, check)
     package_discovery(output_dir / "discovery", revision, check)
     indices = []
     for folder, archive, identity in (("tvguide", "StashIP-TV.zip", "TVGuide"),
                                       ("funscript", "FunscriptOllama.zip", "FunscriptOllama"),
-                                      ("intifacesyncer", "IntifaceSync.zip", "IntifaceSync"),
                                       ("discovery", "StashDiscovery.zip", "StashDiscovery")):
         source = output_dir / folder
         index = (source / "index.yml").read_text(encoding="utf-8")

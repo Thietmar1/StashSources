@@ -8,10 +8,8 @@ on:
       - 'tools/package_discovery.py'
       - 'plugins/StashIP-TV/**'
       - 'plugins/FunscriptOllama/**'
-      - 'plugins/intifacesyncer/**'
       - 'tools/package_stashiptv.py'
       - 'tools/package_funscript_ollama.py'
-      - 'tools/package_intifacesyncer.py'
       - 'tools/package_catalog.py'
       - '.github/workflows/publish-stashiptv.yml'
       - 'README.md'
@@ -22,10 +20,8 @@ on:
       - 'tools/package_discovery.py'
       - 'plugins/StashIP-TV/**'
       - 'plugins/FunscriptOllama/**'
-      - 'plugins/intifacesyncer/**'
       - 'tools/package_stashiptv.py'
       - 'tools/package_funscript_ollama.py'
-      - 'tools/package_intifacesyncer.py'
       - 'tools/package_catalog.py'
       - '.github/workflows/publish-stashiptv.yml'
       - 'README.md'
@@ -112,33 +108,6 @@ jobs:
       - name: Validate Funscript package
         run: python tools/package_funscript_ollama.py --output-dir dist --revision ci --check
 
-  test_intiface:
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, windows-latest]
-        python: ['3.11', '3.13']
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python }}
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Install Intiface test dependencies
-        run: python -m pip install -r plugins/intifacesyncer/requirements-test.txt
-      - name: Test Intiface vibration engine
-        run: python plugins/intifacesyncer/test_vibe.py
-      - name: Test Intiface bridge and Stash connection
-        run: python plugins/intifacesyncer/test_bridge.py
-      - name: Check Intiface Sync JavaScript syntax
-        run: node --check plugins/intifacesyncer/IntifaceSync.js
-      - name: Validate Intiface Sync package and Python syntax
-        run: python tools/package_intifacesyncer.py --output-dir dist --revision ci --check
-
   test_discovery:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -159,7 +128,7 @@ jobs:
 
   publish:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: [test, test_funscript, test_intiface, test_discovery]
+    needs: [test, test_funscript, test_discovery]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -188,7 +157,7 @@ jobs:
           fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          cp dist/index.yml dist/{StashIP-TV,FunscriptOllama,IntifaceSync,StashDiscovery}.zip install-source/
+          cp dist/index.yml dist/{StashIP-TV,FunscriptOllama,StashDiscovery}.zip install-source/
           echo "$GITHUB_SHA" > install-source/REVISION
           git -C install-source add index.yml REVISION '*.zip'
           git -C install-source commit -m "Publish StashSources from $GITHUB_SHA"
