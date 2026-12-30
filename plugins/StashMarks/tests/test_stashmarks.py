@@ -21,6 +21,23 @@ TAGS = [
 
 
 class Recognition(unittest.TestCase):
+    def test_exclusion_by_id_or_exact_case_insensitive_name(self):
+        scene = {"tags": [{"id": "42", "name": "Skip Me"}]}
+        for value in ("42", "skip me", "99; SKIP ME\n100"):
+            self.assertTrue(sm.excluded(scene, {"excludeTags": value}))
+        for value in ("", "4", "Skip", "Skip Me Too"):
+            self.assertFalse(sm.excluded(scene, {"excludeTags": value}))
+        self.assertFalse(sm.excluded({}, {"excludeTags": "42"}))
+
+    def test_single_scan_excluded_before_tag_catalog_or_video_access(self):
+        data = {"configuration": {"plugins": {"StashMarks": {"excludeTags": "42"}}},
+                "findScene": {"tags": [{"id": "42", "name": "skip"}]}}
+        with patch.object(sm, "stash", return_value=data) as query, patch.object(sm, "group_tags") as tags:
+            with self.assertRaises(sm.ExcludedScene):
+                sm.catalog({}, "7")
+            query.assert_called_once()
+            tags.assert_not_called()
+
     def test_group_only_including_intermediate_tags_and_cycles(self):
         extra = [dict(id="6", name="Action", description="Made by Tag Atlas"),
                  dict(id="7", name="Other", parents=[dict(id="6")]),

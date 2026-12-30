@@ -11,7 +11,7 @@ import stashmarks as sm
 from recognition import Problem, PROFILES
 
 JOB = "StashMarks · Stapel"
-FIELDS = "id title files{id duration} scene_markers{id}"
+FIELDS = "id title files{id duration} scene_markers{id} tags{id name}"
 PAGE = 200
 SLICE = 300
 
@@ -117,6 +117,8 @@ def enqueue(db, root, conn, args, cfg):
     allowed = {t["id"] for t in tags}
     count = 0
     for scene in library(conn, ids, db):
+        if sm.excluded(scene, cfg):
+            continue
         sid = valid_id(scene["id"])
         files = scene.get("files") or []
         if not files or not files[0].get("duration") or (scope == "unmarked" and scene["scene_markers"]):
@@ -279,6 +281,9 @@ def process(db, root, conn, row, cfg):
                 problem='' WHERE sid=?""", (time.time(),len(state["suggestions"]),
                 len(state.get("decisions",{})),elapsed,sid))
             db.execute("UPDATE control SET errors=0")
+    except sm.ExcludedScene as error:
+        with db:
+            db.execute("UPDATE items SET status='skipped',problem=? WHERE sid=?", (str(error),sid))
     except Suspend:
         # Keep the running row first for the next slice, even after a process restart.
         return

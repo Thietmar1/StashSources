@@ -1,6 +1,6 @@
 name: StashMarks
 description: Lokale Markervorschläge nur mit Tags unter Gruppe 4200, Start- und Endzeit zur Prüfung.
-version: "0.4.0"
+version: "0.4.1"
 url: https://github.com/Thietmar1/StashSources/tree/main/plugins/StashMarks
 interface: raw
 exec:
@@ -36,6 +36,10 @@ hooks:
     triggeredBy:
       - Scene.Create.Post
 settings:
+  excludeTags:
+    displayName: "Szenen mit diesen Tags ausschließen"
+    description: "Tag-IDs oder exakte Tag-Namen, durch Komma, Semikolon oder Zeilenumbruch getrennt. Ein passender direkt zugeordneter Szenen-Tag genügt. Gilt für Einzel- und Stapelscans, einschließlich bereits wartender Szenen. Leer schließt keine Szene aus."
+    type: STRING
   classicProfiles:
     displayName: "Bisherige Profile aus Version 0.2 verwenden"
     description: "Standard aus. Aktivieren für das bisherige dichte Zeitraster und größere Einzelbilder."

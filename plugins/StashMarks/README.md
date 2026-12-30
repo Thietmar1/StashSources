@@ -93,6 +93,30 @@ Die Stash-Aufgabenliste zeigt den Fortschritt und erlaubt das Abbrechen. Du kann
 
 ## Erkennung anpassen
 
+Bei fehlenden Treffern zuerst denselben bekannten Ausschnitt mit **High / Precise**
+und **Neu berechnen** prüfen. High verwendet größere Einzelbilder und kürzere
+Zeitabstände als Low. Das kann kurze Ereignisse und kleine Details besser erfassen,
+kostet aber mehr Rechenzeit. Bei Low lässt sich der Stichprobenabstand auf 5 bis
+10 Sekunden verkürzen. Vergleiche die Ergebnisse an manuell geprüften Abschnitten.
+Ein niedrigerer Konfidenzwert liefert mehr Vorschläge und kann zugleich mehr
+Fehlalarme erzeugen. Ein größeres lokal verfügbares Vision-Modell kann helfen,
+muss aber mit denselben Ausschnitten verglichen werden.
+
+### Szenen über Tags ausschließen
+
+Ab 0.4.1 unter **Einstellungen → Plugins → StashMarks** im Feld
+**Szenen mit diesen Tags ausschließen** Tag-IDs oder exakte Tag-Namen eintragen,
+beispielsweise `1234; StashMarks_Ignore`. Groß-/Kleinschreibung spielt bei Namen
+keine Rolle. Ein direkt zugeordneter passender Tag reicht. Untertags werden
+nicht automatisch mit ausgeschlossen. Bei Namen mit Komma oder Semikolon die ID
+verwenden. Leer lässt alle Szenen zu.
+
+Die Ausschlüsse gelten für alle Einreihungswege und den Einzelscan. Bereits wartende
+Szenen werden direkt vor dem Scan erneut geprüft und bei Übereinstimmung als
+übersprungen markiert. Eine bereits laufende Analyse wird nicht unterbrochen.
+Vorhandene Marker und Ergebnisse bleiben erhalten. Nach Entfernen eines
+Ausschluss-Tags kann die Szene erneut eingereiht werden.
+
 StashMarks sendet die Bilder und die Tags aus Gruppe 4200 an die [Ollama-Vision-Schnittstelle](https://docs.ollama.com/capabilities/vision). Low und Middle nummerieren die Einzelbilder auf einer gemeinsamen Bildtafel. Das Modell bewertet jedes Feld separat. Eine Tag-Gruppe enthält bis zu 250 Namen, bei längeren Namen weniger. Große Tag-Listen brauchen mehrere Anfragen pro Bildgruppe. StashMarks speichert auch Teilergebnisse nach jeder Tag-Gruppe. Middle und High prüfen Wechsel zwischen erkannten Tags mit zusätzlichen Bildern. Die Zeitabstände sind keine Genauigkeitsgarantie.
 
 | Einstellung | Vorgabe | Wirkung |

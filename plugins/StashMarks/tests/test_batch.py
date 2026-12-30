@@ -33,6 +33,8 @@ class QueueTest(unittest.TestCase):
             side_effect=lambda frames,tags:[{"3":92,"5":68} for t in frames]))
 
     def catalog(self, conn, sid):
+        if sm.excluded(self.scenes[int(sid)-1], self.cfg):
+            raise sm.ExcludedScene("Ausschluss-Tag")
         info = dict(root="4200",fileId=sid,model="demo",configured=True,duration=20000,
                     tags=[dict(id="3",name="A"),dict(id="5",name="B")])
         return info,self.source,"http://ollama",self.cfg
@@ -61,6 +63,22 @@ class QueueTest(unittest.TestCase):
     def work(self):
         self.jobs.clear()
         return self.call("work")
+
+    def test_excluded_scene_skipped_before_limit_and_after_enqueue(self):
+        self.cfg["excludeTags"] = "42"
+        self.scenes[0]["tags"] = [{"id": "42", "name": "skip"}]
+        self.call("enqueue", scope="all", limit=1)
+        self.assertEqual(self.call("overview")["rows"][0]["sid"], "2")
+        self.scenes[1]["tags"] = [{"id": "42", "name": "skip"}]
+        self.work()
+        self.model.assert_not_called()
+        self.assertFalse(self.created)
+        self.assertEqual(self.call("overview")["counts"], {"skipped": 1})
+        self.assertFalse(self.call("overview")["paused"])
+        self.scenes[1]["tags"] = []
+        self.call("enqueue", scope="selected", ids=["2"])
+        self.work()
+        self.assertEqual(self.call("overview")["counts"], {"done": 1})
 
     def test_queue_and_review(self):
         self.call("enqueue",scope="unmarked",limit=2)

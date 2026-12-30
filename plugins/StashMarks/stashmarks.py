@@ -33,13 +33,26 @@ def stash(connection, query, **variables):
         raise Problem("Stash-Abfrage fehlgeschlagen. Sitzung und GraphQL prüfen.") from err
 
 
+class ExcludedScene(Problem):
+    pass
+
+
+def excluded(scene, cfg):
+    entries = {value.strip().casefold() for value in re.split(r"[,;\n]", cfg.get("excludeTags") or "") if value.strip()}
+    return any(str(tag["id"]).casefold() in entries or
+               (tag.get("name") or "").casefold() in entries
+               for tag in (scene or {}).get("tags", []))
+
+
 def catalog(connection, sid):
     data = stash(connection, """query($id:ID!){
         configuration{plugins(include:["StashMarks","StashDiscovery"])}
-        findScene(id:$id){files{id path duration}}
+        findScene(id:$id){files{id path duration} tags{id name}}
     }""", id=sid)
     config = data["configuration"]["plugins"] or {}
     cfg = config.get("StashMarks") or {}
+    if excluded(data.get("findScene"), cfg):
+        raise ExcludedScene("Szene durch einen Ausschluss-Tag von StashMarks ausgeschlossen.")
     files = (data.get("findScene") or {}).get("files") or []
     if not files or not files[0].get("duration"):
         raise Problem("Keine Videodatei mit bekannter Dauer gefunden.")
@@ -271,6 +284,8 @@ def run(data):
         state = {"request": str(args.get("request", ""))[:64]}
         try:
             scan(args, *catalog(connection, sid), path, state)
+        except ExcludedScene:
+            raise
         except Exception as error:
             if "key" not in state:
                 state.update({k: v for k, v in read(path).items() if k in ("key", "samples")})
