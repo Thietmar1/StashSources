@@ -1,4 +1,65 @@
-# Funscript Ollama (Prototyp 0.7.0)
+# Funscript Ollama (Prototyp 0.8.0)
+
+## Bewegungskontrast und Editor (0.8.0)
+
+**Amplitude Contrast** (Standard 70, 0–100) erhält den Unterschied zwischen
+kleinen und großen gemessenen Bewegungen innerhalb eines Trackingabschnitts.
+Die lokale Normalisierung wird mit einem robusten Referenzbereich des Abschnitts
+gemischt. 0 stellt die frühere lokale Skalierung wieder her. **Motion Sensitivity**
+(Standard 60) gewichtet zusätzlich die gemessene Bewegungsgeschwindigkeit.
+Die zeitliche Abfolge stammt weiterhin aus dem Video; es werden keine zusätzlichen
+Wiederholungen erfunden. Positions- und Geschwindigkeitsgrenzen gelten weiterhin.
+Das misst Bildbewegung, keine körperliche Kraft. Perspektive, Bereichswechsel und
+Kamerabewegung begrenzen die Vergleichbarkeit zwischen Abschnitten.
+
+In einer Szene unter **Details → Funscript Editor** öffnet sich ein Fenster
+am unteren Bildschirmrand; das Stash-Video bleibt bedienbar.
+Der Editor benötigt keine KI-Verbindung und kein FunGen. Er wurde eigenständig
+implementiert und enthält weder FunGen-Code noch dessen Modelle.
+
+- Die primäre `.funscript` neben dem Video wird über Stash geladen. Genau eine
+  lokale Videodatei pro Szene wird unterstützt. Alternativ eine Datei importieren.
+- Blau zeigt die Bearbeitung, gestrichelt die geladene Fassung, Rosa die Videozeit.
+  **Von/Bis**, **Ganzes Script** und **20 s um Videozeit** bestimmen den sichtbaren
+  und zugleich bearbeiteten Bereich. Ein Klick wählt den nächsten Punkt und sucht
+  die passende Videozeit. Auf der fokussierten Kurve funktionieren auch Pfeiltasten,
+  Home und End zur Punktwahl. Zeit und Position lassen sich numerisch bearbeiten.
+- Punkte hinzufügen/löschen, Amplitude ändern, Zeit verschieben, invertieren,
+  zeitlich glätten und Geschwindigkeit begrenzen. Änderungen lassen sich mit
+  Undo/Redo zurücknehmen. Höchstens 20 Schritte; bei großen Dateien wird die
+  Historie zusätzlich auf rund 2 Millionen gespeicherte Punkte begrenzt.
+- Die Prüfung zeigt maximale Geschwindigkeit, Überschreitungen mit Sprungmarken,
+  lange Punktabstände und kleine Richtungswechsel. Dies sind Prüfhinweise, keine
+  Bewertung der Übereinstimmung mit dem Video. Die Prüfgrenze im Editor ist
+  unabhängig von der Generierungseinstellung.
+- **In Stash speichern** ersetzt die primäre Sidecar atomar und erstellt vorher
+  eine eindeutig benannte `.bak`-Kopie, wenn bereits eine Datei existiert. Eine
+  seit dem Laden veränderte Datei wird abgewiesen. Währenddessen keine parallele
+  Generierung oder Bearbeitung derselben Datei starten. Symlink-Sidecars werden
+  nicht bearbeitet. Nur die Punkte ändern sich; die vorhandenen Metadaten,
+  Kapitel, `inverted` und `range` bleiben erhalten. Importierte Metadaten werden
+  nur beim Download der importierten Datei übernommen.
+- **Kopie herunterladen** exportiert eine `.edited.funscript` in den Browserdownload.
+  Das verändert die Datei auf dem Stash-Server nicht. Für die automatische Zuordnung
+  zum Video den passenden Dateinamen verwenden. Nach Server-Speichern die Datei im
+  Player neu laden; bei neu angelegten Sidecars ggf. den Stash-Scan ausführen.
+
+Der Editor bearbeitet die primäre Achse, keine zusätzlichen Achsen. Er steuert
+keine Geräte. Grenze: 64 MiB pro Import/Sidecar und 1 Million Punkte. Ein Export
+und das Speichern verlangen mindestens zwei Punkte. Ungültige Zeiten, doppelte
+Zeitpunkte, Positionen außerhalb 0–100 und Punkte hinter der bekannten Videodauer
+werden beim Speichern abgewiesen. Bei Navigation bleibt das Fenster an seine
+ursprüngliche Szene gebunden; die Videoverknüpfung gilt nur auf dieser Szenenseite.
+
+Nach Installation von 0.8.0 die Plugins und Browserseite neu laden. Bereits
+vorhandene Dateien bleiben unverändert, bis sie ausdrücklich bearbeitet oder mit
+aktiviertem Überschreiben neu erzeugt werden. **Apply Recommended Generation
+Settings** setzt auch Amplitude Contrast auf 70. Für einen Vergleich mit der
+vorherigen Skalierung Amplitude Contrast auf 0 setzen.
+
+Geprüft mit synthetischen Bewegungssignalen/Videos, Dateispeicher- und
+Browser-DOM-Tests; eine manuelle Prüfung im laufenden Stash mit eigenen Videos
+steht noch aus.
 
 Eigenständiges Stash-Plugin, inspiriert vom Tag-Ablauf von
 [FunscriptHaven](https://github.com/stashapp/CommunityScripts/tree/main/plugins/FunscriptHaven).

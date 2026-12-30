@@ -1,0 +1,15 @@
+const assert = require('node:assert/strict');
+const { validate, transform, diagnose } = require('../editor.js');
+const points = [{at:0,pos:50},{at:100,pos:60},{at:200,pos:40},{at:300,pos:50}];
+assert.throws(() => validate([{at:0,pos:0},{at:0,pos:100}]));
+assert.throws(() => validate([{at:0,pos:NaN}]));
+assert.throws(() => transform(points,'offset',-200,100,200));
+assert.deepEqual(transform(points,'amplitude',200,100,200).map(p=>p.pos),[50,70,30,50]);
+assert.deepEqual(transform(points,'invert',0,100,200).map(p=>p.pos),[50,40,60,50]);
+assert.deepEqual(points.map(p=>p.pos),[50,60,40,50]);
+const limited = transform(points,'limit',50,100,200);
+assert.equal(diagnose(limited,50).violations,0);
+assert.equal(diagnose(points,50).violations,3);
+assert.ok(transform(points,'smooth',200,0,300)[1].pos < 60);
+assert.equal(transform(points,'smooth',0,0,300)[1].pos,60);
+console.log('Editor transforms, validation, boundary speed limits: passed');

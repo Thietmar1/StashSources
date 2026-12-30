@@ -72,7 +72,7 @@ class DetailProfileTests(unittest.TestCase):
                 samples = list(zip(times, np.diff(signal, prepend=0)))
                 spans = []
                 for sensitivity in (0, 60, 100):
-                    options = plugin.configuration({"motion_sensitivity": sensitivity})
+                    options = plugin.configuration({"motion_sensitivity": sensitivity, "amplitude_contrast": 0})
                     segment = plugin.segment_actions(samples, 300, options)
                     points = plugin.finalize_actions([segment], 300)
                     self.assertEqual([a["at"] for a in points], times)

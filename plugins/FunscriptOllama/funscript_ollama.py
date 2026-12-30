@@ -25,7 +25,7 @@ from urllib.parse import urlsplit, urlunsplit
 from urllib.request import Request, urlopen
 
 PLUGIN_ID = "FunscriptOllama"
-VERSION = "0.7.0"
+VERSION = "0.8.0"
 DEFAULTS = {
     "ai_provider": "ollama", "codex_path": "codex", "antigravity_path": "agy",
     "codex_model": "", "antigravity_model": "", "cli_account_dir": "",
@@ -40,6 +40,7 @@ DEFAULTS = {
     "engine": "ollama_haven", "threads": 2, "decoder_threads": 1, "batch_size": 32,
     "detrend_window": 2, "norm_window": 4, "keyframe_reduction": False,
     "motion_smoothing_seconds": 0.05, "minimum_motion_range": 0.25, "motion_sensitivity": 60,
+    "amplitude_contrast": 70,
     "pov_mode": False, "balance_global": True,
     "vr_auto": True, "vr_tags": "VR,Virtual Reality,180°,360°", "vr_layout": "sbs",
     "multi_axis": False, "multi_axis_intensity": 5, "random_speed": 3,
@@ -51,6 +52,7 @@ LIMITS = {"analysis_fps": (2, 30), "roi_interval": (2, 120),
           "inactive_roi_interval": (2, 120), "ai_frame_spacing_seconds": (0.05, 2),
           "motion_smoothing_seconds": (0, 1), "minimum_motion_range": (0.01, 5),
           "motion_sensitivity": (0, 100),
+          "amplitude_contrast": (0, 100),
           "timeout_seconds": (10, 10800), "max_speed": (10, 500),
           "threads": (1, 32), "decoder_threads": (1, 16), "batch_size": (1, 3000),
           "detrend_window": (1, 10), "norm_window": (1, 10),
@@ -61,7 +63,7 @@ BOOLEANS = ("overwrite", "keyframe_reduction", "pov_mode", "balance_global", "vr
             "multi_axis", "smart_limit", "import_chapters", "export_chapters", "add_marker")
 RECOMMENDED_GENERATION_SETTINGS = {key: DEFAULTS[key] for key in (
     "engine", "analysis_fps", "roi_interval", "inactive_roi_interval", "ai_frame_spacing_seconds",
-    "timeout_seconds", "max_speed", "motion_smoothing_seconds", "minimum_motion_range", "motion_sensitivity",
+    "timeout_seconds", "max_speed", "motion_smoothing_seconds", "minimum_motion_range", "motion_sensitivity", "amplitude_contrast",
     "threads", "decoder_threads", "batch_size", "detrend_window", "norm_window", "keyframe_reduction",
     "balance_global", "pov_mode", "vr_auto", "vr_layout", "multi_axis", "overwrite",
     "multi_axis_intensity", "random_speed", "smart_limit", "auto_home_delay", "auto_home_duration",
@@ -70,7 +72,7 @@ ANALYSIS_SETTING_KEYS = (
     "engine", "ai_provider", "model", "codex_model", "antigravity_model", "analysis_fps",
     "roi_interval", "inactive_roi_interval", "ai_frame_spacing_seconds", "max_speed",
     "detrend_window", "norm_window", "keyframe_reduction", "motion_smoothing_seconds",
-    "minimum_motion_range", "motion_sensitivity", "pov_mode", "balance_global", "vr_auto", "vr_tags", "vr_layout",
+    "minimum_motion_range", "motion_sensitivity", "amplitude_contrast", "pov_mode", "balance_global", "vr_auto", "vr_tags", "vr_layout",
     "smart_limit", "auto_home_delay", "auto_home_duration",
 )
 REGION_SCHEMA = {
@@ -371,6 +373,10 @@ def segment_actions(samples, max_speed, settings=None):
     windows = np.lib.stride_tricks.sliding_window_view(
         np.pad(position, (width//2, width-1-width//2), mode="edge"), width)
     low, high = windows.min(axis=1), windows.max(axis=1)
+    # Blend local calibration with one robust reference for this tracking segment.
+    # Local-only scaling otherwise makes a small stroke as large as a wide one.
+    contrast = settings.get("amplitude_contrast", 70) / 100
+    motion_range = (high - low) * (1 - contrast) + np.maximum(high - low, spread) * contrast
     sensitivity = settings["motion_sensitivity"] / 100
     if sensitivity:
         # Estimate intensity before local normalization discards the original scale.
@@ -387,11 +393,14 @@ def segment_actions(samples, max_speed, settings=None):
         # Unity gain at a quarter of the intensity scale, stronger contrast above it.
         gain = 1 + sensitivity * (2 * intensity - 0.5)
         # Preserve a neutral midpoint even when the local range is below one unit.
-        centered = (position - (low + high) / 2) / np.maximum(high - low, 1) * 100
+        centered = (position - (low + high) / 2) / np.maximum(motion_range, 1) * 100
         position = np.clip(50 + rolling(centered, settings["motion_smoothing_seconds"]) * gain, 0, 100)
     else:
-        # Exact pre-0.6 normalization, including sub-unit ranges.
-        position = np.clip((position-low) / np.maximum(high-low, 1) * 100, 0, 100)
+        if contrast:
+            position = np.clip(50 + (position-(low+high)/2) / np.maximum(motion_range, 1)*100, 0, 100)
+        else:
+            # Exact pre-0.6 normalization, including sub-unit ranges.
+            position = np.clip((position-low) / np.maximum(high-low, 1) * 100, 0, 100)
         position = rolling(position, settings["motion_smoothing_seconds"])
     # Limit the dense trace before reducing, rather than limiting only extrema.
     for i in range(1, len(position)):
@@ -575,7 +584,7 @@ def analyze_video(path, settings, ollama, progress=lambda value: None, vr=False,
         cap.release()
 
 
-def save_script(path, script, overwrite=False, log=None):
+def save_script(path, script, overwrite=False, log=None, *, expected_revision=None):
     """Atomic publication; never replace an existing file unless explicitly enabled."""
     path = Path(path)
     descriptor, temporary = tempfile.mkstemp(prefix=".funscript-", suffix=".tmp", dir=path.parent)
@@ -584,6 +593,12 @@ def save_script(path, script, overwrite=False, log=None):
             json.dump(script, stream, separators=(",", ":"), allow_nan=False)
             stream.flush()
             os.fsync(stream.fileno())
+        if expected_revision is not None:
+            if path.is_symlink():
+                raise ValueError("Editing symlinked sidecars is not supported")
+            actual = hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else "missing"
+            if actual != expected_revision:
+                raise ValueError("Script changed since loading. Export edits and reload before saving")
         if overwrite:
             if path.exists():
                 backup = path.with_name(path.name + f".{time.time_ns()}.bak")
@@ -593,9 +608,13 @@ def save_script(path, script, overwrite=False, log=None):
                     log.info("Step OK: Existing sidecar backup created")
             os.replace(temporary, path)
         else:
-            # Hard-link publication is atomic and fails if the destination exists.
-            # Both files share a directory/filesystem, on POSIX and NTFS.
-            os.link(temporary, path)
+            # Windows rename is atomic and refuses an existing destination.
+            # POSIX rename replaces it, so use exclusive hard-link publication there.
+            if os.name == "nt":
+                os.rename(temporary, path)
+            else:
+                os.link(temporary, path)
+        return hashlib.sha256(path.read_bytes()).hexdigest()
     finally:
         Path(temporary).unlink(missing_ok=True)
 
@@ -855,6 +874,9 @@ def run(payload, stash_factory=None, log=None):
     log.info(f"Step OK: Stash client initialized; Funscript Ollama {VERSION}")
     args = payload.get("args", {})
     mode = args.get("mode", "process_scenes")
+    if mode in ("editor_load", "editor_save"):
+        from script_editor import editor_operation
+        return editor_operation(stash, args, save_script, log)
     if "scene_id" in args and mode != "process_scene":
         raise ValueError("scene_id requires mode process_scene")
     if mode == "apply_recommended":

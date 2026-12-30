@@ -26,6 +26,8 @@
     return h("div", { className: "mb-2" },
       h("button", { type: "button", className: "btn btn-secondary btn-sm", disabled: loading, onClick: start },
         loading ? "Wird eingereiht …" : "Funscript erstellen"),
+      h("button", { type: "button", className: "btn btn-secondary btn-sm ml-2",
+        onClick: () => window.FunscriptOllamaEditor.open(id) }, "Funscript Editor"),
       h("small", { className: "ml-2", role: "status" },
         error ? `Start fehlgeschlagen: ${error.message}` :
           job ? `Auftrag #${job} eingereiht. Fortschritt unter Aufgaben.` : null));

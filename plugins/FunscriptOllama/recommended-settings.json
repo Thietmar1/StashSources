@@ -5,6 +5,7 @@
   "timeout_seconds": 10800,
   "max_speed": 300,
   "motion_sensitivity": 60,
+  "amplitude_contrast": 70,
   "threads": 2,
   "decoder_threads": 1,
   "batch_size": 32,

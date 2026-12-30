@@ -1,6 +1,6 @@
 name: Funscript Ollama
-description: Experimental Ollama, ChatGPT CLI or Antigravity CLI vision with Haven motion analysis, VR/POV, extra axes and chapter markers.
-version: "0.7.0"
+description: Experimental AI-assisted motion analysis with amplitude contrast, an integrated funscript editor, VR/POV, extra axes and chapter markers.
+version: "0.8.0"
 url: https://github.com/Thietmar1/StashSources/tree/main/plugins/FunscriptOllama
 exec:
   - python
@@ -8,7 +8,10 @@ exec:
 interface: raw
 ui:
   javascript:
+    - editor.js
     - scene.js
+  css:
+    - editor.css
 tasks:
   - name: Test Selected AI Provider
     description: Test the selected provider with two synthetic images. ChatGPT/Antigravity use the installed official CLI and an existing account login, without API keys.
@@ -105,7 +108,11 @@ settings:
     type: NUMBER
   motion_sensitivity:
     displayName: Motion Sensitivity
-    description: "Default: 60, range 0–100. Emphasize intense measured movement on the primary axis and reduce weak movement. 0 reproduces the previous normalization. The position and speed limits still apply."
+    description: "Default: 60, range 0–100. Weight measured movement speed to emphasize intense movement and reduce weak movement. 0 disables this speed weighting; also set Amplitude Contrast to 0 for the previous local normalization. Position and speed limits still apply."
+    type: NUMBER
+  amplitude_contrast:
+    displayName: Amplitude Contrast
+    description: "Default: 70, range 0–100. Preserve differences between small and large measured movements within each tracking segment. 0 uses previous local normalization; 100 uses the segment reference. Timing remains measured. Independent of Motion Sensitivity, which weights movement speed."
     type: NUMBER
   max_speed:
     displayName: Maximum Position Change Per Second
